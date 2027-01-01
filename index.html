@@ -67,7 +67,7 @@
 
   <p>One session per line, e.g.
   <code>2027-01-03 vs Falcons on Ascent | comms | 9-13 | mistakes 6</code>
-  (tags: aim, comms, utility, rotation, economy, decisions — the same tags written in Chinese are recognized too; one line can name several tags, e.g. comms + rotation; a score like 9-13, your rounds first, fills in the win/loss for you; name the map — on Ascent, or map: X for any map — to get a per-map breakdown).</p>
+  (tags: aim, comms, utility, rotation, economy, decisions — the same tags written in Chinese are recognized too; one line can name several tags, e.g. comms + rotation; a score like 9-13, your rounds first, fills in the win/loss for you; name the map — on Ascent, or map: X for any map — and the side — attack or defense — to get per-map and per-side breakdowns).</p>
   <textarea id="log" aria-label="Scrim log"></textarea>
   <div class="row">
     <label>Days <input id="days" type="number" min="1" max="30" value="7"></label>
@@ -79,21 +79,21 @@
   <div id="out"></div>
 </main>
 <script type="module">
-import { parseLog, weaknessScores, buildPlan, planToICS, coachSummary, mapBreakdown, TAGS } from './coach-core.js';
+import { parseLog, weaknessScores, buildPlan, planToICS, coachSummary, mapBreakdown, sideBreakdown, TAGS } from './coach-core.js';
 
 const SAMPLE = [
-  '2026-12-28 vs Falcons on Ascent | comms | 9-13 | mistakes 6 | late callouts',
+  '2026-12-28 vs Falcons on Ascent | comms | attack | 9-13 | mistakes 6 | late callouts',
   '2026-12-30 AimLab ranked | aim | W | mistakes 2',
-  '2027-01-02 vs Nova on Lotus | rotation | 11-13 | mistakes 4',
+  '2027-01-02 vs Nova on Lotus | rotation | defense | 11-13 | mistakes 4',
   '2027-01-02 scrim vs Nova on Ascent | comms | L | mistakes 3 | quiet mid-round',
-  '2027-01-03 vs Nova on Ascent | comms + rotation | 5-13 | mistakes 8',
+  '2027-01-03 vs Nova on Ascent | comms + rotation | attack | 5-13 | mistakes 8',
 ].join('\n');
 
 const $ = (id) => document.getElementById(id);
 // Migrate the pre-English-only sample (it mixed in a Chinese line) out of
 // localStorage; a user's own log is never touched. Legacy samples are
 // matched by hash so no Chinese text ships in the English UI.
-const LEGACY_SAMPLE_HASHES = new Set([3488077728, 422482731]);
+const LEGACY_SAMPLE_HASHES = new Set([3488077728, 422482731, 375249504]);
 const sampleHash = (s) => { let x = 5381; for (const c of s.trim()) x = ((x * 33) ^ c.codePointAt(0)) >>> 0; return x; };
 const storedLog = localStorage.getItem('scrimloop-log');
 $('log').value = (!storedLog || LEGACY_SAMPLE_HASHES.has(sampleHash(storedLog))) ? SAMPLE : storedLog;
@@ -130,6 +130,10 @@ function render() {
     (() => { const maps = mapBreakdown(entries); return maps.length ?
       '<h2>Map breakdown</h2>' + maps.map((m) =>
         `<div class="weak"><span>${esc(m.map)}</span><span>${m.sessions} sessions · ${m.wins}W–${m.losses}L${m.draws ? `–${m.draws}D` : ''}${m.winRate === null ? '' : ` (${m.winRate}%)`}</span><span>${m.avgMistakes} mistakes/game · mostly ${TAGS[m.topTag].label.toLowerCase()}</span></div>`).join('')
+      : ''; })() +
+    (() => { const sides = sideBreakdown(entries); return sides.length ?
+      '<h2>Side breakdown</h2>' + sides.map((m) =>
+        `<div class="weak"><span>${m.side === 'attack' ? 'Attack' : 'Defense'}</span><span>${m.sessions} sessions · ${m.wins}W–${m.losses}L${m.draws ? `–${m.draws}D` : ''}${m.winRate === null ? '' : ` (${m.winRate}%)`}</span><span>${m.avgMistakes} mistakes/game · mostly ${TAGS[m.topTag].label.toLowerCase()}</span></div>`).join('')
       : ''; })() +
     (flagged.length ? `<p class="warn">Not counted (needs a date + tag):<br>${flagged.map(esc).join('<br>')}</p>` : '') +
     '<h2>Drill plan</h2>' +

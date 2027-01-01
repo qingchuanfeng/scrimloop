@@ -25,6 +25,15 @@ function parseMap(raw) {
   return MAPS.find((m) => new RegExp(`\\b${m.toLowerCase()}\\b`).test(lower)) ?? null;
 }
 
+// Side of the map the notes blame: "attack side", "on defense", atk/def,
+// or the Chinese equivalents. Bare "def" only counts as a standalone word
+// so it never fires inside another word.
+function parseSide(raw, lower) {
+  if (/\b(attack|offense|atk)\b/.test(lower) || raw.includes('进攻')) return 'attack';
+  if (/\b(defense|defence|def)\b/.test(lower) || raw.includes('防守')) return 'defense';
+  return null;
+}
+
 function parseDate(text) {
   let m = text.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (m) return makeDate(+m[1], +m[2], +m[3]);
@@ -75,7 +84,7 @@ export function parseLine(line) {
   const mm = raw.match(/(?:mistakes?|errors?|失误|错误)\s*[:：]?\s*(\d+)/i) || raw.match(/[x×]\s*(\d+)\s*$/i);
   if (mm) mistakes = Math.max(0, parseInt(mm[1], 10));
 
-  return { raw, date, tag, tags, result, score, mistakes, map: parseMap(raw), usable: Boolean(date && tag) };
+  return { raw, date, tag, tags, result, score, mistakes, map: parseMap(raw), side: parseSide(raw, lower), usable: Boolean(date && tag) };
 }
 
 export function parseLog(text) {
@@ -163,6 +172,34 @@ export function mapBreakdown(entries) {
     };
   }).sort((a, b) => b.sessions - a.sessions ||
     (a.winRate ?? 101) - (b.winRate ?? 101) || a.map.localeCompare(b.map));
+}
+
+// Per-side record: attack vs defense. topTag is the weakness named most
+// often on that side (mistake-weighted), same convention as maps.
+export function sideBreakdown(entries) {
+  const bySide = new Map();
+  for (const e of entries) {
+    if (!e.side) continue;
+    const cur = bySide.get(e.side) || {
+      side: e.side, sessions: 0, wins: 0, losses: 0, draws: 0, mistakes: 0, tagWeight: {},
+    };
+    cur.sessions += 1; cur.mistakes += e.mistakes;
+    if (e.result === 'W') cur.wins += 1;
+    if (e.result === 'L') cur.losses += 1;
+    if (e.result === 'D') cur.draws += 1;
+    const tags = e.tags?.length ? e.tags : [e.tag];
+    for (const tag of tags) cur.tagWeight[tag] = (cur.tagWeight[tag] || 0) + e.mistakes / tags.length;
+    bySide.set(e.side, cur);
+  }
+  return [...bySide.values()].map(({ tagWeight, mistakes, ...rest }) => {
+    const decided = rest.wins + rest.losses;
+    return {
+      ...rest,
+      winRate: decided ? Math.round(rest.wins / decided * 100) : null,
+      avgMistakes: Math.round(mistakes / rest.sessions * 10) / 10,
+      topTag: Object.entries(tagWeight).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+    };
+  }).sort((a, b) => a.side.localeCompare(b.side));
 }
 
 // One-screen coach summary: overall record plus where to focus first.

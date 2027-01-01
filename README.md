@@ -5,7 +5,7 @@ Turn messy scrim / match notes into a day-by-day esports drill plan.
 Paste one session per line — date, focus tag, result, mistake count:
 
 ```
-2027-01-03 vs Falcons on Ascent | comms | 9-13 | mistakes 6 | late callouts
+2027-01-03 vs Falcons on Ascent | comms | attack | 9-13 | mistakes 6 | late callouts
 2027-01-05 AimLab ranked | aim | W | mistakes 2
 2027-01-06 scrim vs Nova | comms | L | mistakes 3
 ```
@@ -16,7 +16,10 @@ nail-biter. An explicit W/L always wins over the score. Name the map
 (`on Ascent`, or `map: X` for any single-word map) and ScrimLoop adds a
 per-map breakdown — record, win rate, mistakes per game, and the weakness
 that map keeps exposing — and calls out your weakest map in the coach
-summary once it has at least two decided games.
+summary once it has at least two decided games. Name the side
+(`attack` / `defense`, also `atk` / `def` and the Chinese equivalents)
+and it adds a per-side breakdown in the same shape, so a team that only
+bleeds on attack can see it at a glance.
 
 One line can name several tags (e.g. `comms + rotation`); its mistakes are
 split across them so one bad night cannot inflate every weakness at full
