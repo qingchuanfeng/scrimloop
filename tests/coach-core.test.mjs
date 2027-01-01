@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown } from '../coach-core.js';
+import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown, sideBreakdown } from '../coach-core.js';
 
 const LOG = `
 2026-12-28 vs Falcons | comms | L | mistakes 6 | late callouts
@@ -160,4 +160,28 @@ test('English UI forces en-US dates and ships zero Chinese characters', () => {
   assert.match(html, /LEGACY_SAMPLE_HASHES/);
   assert.equal(new Date(2027, 0, 1).toLocaleDateString('en-US',
     { weekday: 'short', month: 'short', day: 'numeric' }), 'Fri, Jan 1');
+});
+
+test('side parses attack/defense (incl. atk/def and Chinese), absent stays null', () => {
+  const { entries } = parseLog([
+    '2027-01-03 vs Falcons | comms | attack | 9-13 | mistakes 6',
+    '2027-01-04 vs Nova | rotation | def | L | mistakes 3',
+    '2027-01-05 vs Nova | aim | W | mistakes 2',
+    '2027-01-06 训练赛 沟通 | 进攻 | 负 | 失误 4',
+  ].join('\n'));
+  assert.deepEqual(entries.map((e) => e.side), ['attack', 'defense', null, 'attack']);
+});
+
+test('side breakdown aggregates record, mistakes, and top weakness per side', () => {
+  const { entries } = parseLog([
+    '2027-01-02 vs A | comms | attack | 9-13 | mistakes 6',
+    '2027-01-03 vs B | comms + rotation | attack | 5-13 | mistakes 8',
+    '2027-01-04 vs C | rotation | defense | 13-9 | mistakes 2',
+  ].join('\n'));
+  const sides = sideBreakdown(entries);
+  assert.deepEqual(sides.map((s) => s.side), ['attack', 'defense']);
+  assert.deepEqual(
+    { s: sides[0].sessions, w: sides[0].wins, l: sides[0].losses, wr: sides[0].winRate, avg: sides[0].avgMistakes, top: sides[0].topTag },
+    { s: 2, w: 0, l: 2, wr: 0, avg: 7, top: 'comms' });
+  assert.equal(sides[1].winRate, 100);
 });
