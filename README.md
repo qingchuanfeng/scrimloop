@@ -7,7 +7,7 @@ Paste one session per line — date, focus tag, result, mistake count:
 ```
 2027-01-03 vs Falcons | comms | L | mistakes 6 | late callouts
 2027-01-05 AimLab ranked | aim | W | mistakes 2
-2027-01-06 训练赛 沟通 | 负 | 失误 3
+2027-01-06 scrim vs Nova | comms | L | mistakes 3
 ```
 
 One line can name several tags (e.g. `comms + rotation`); its mistakes are
