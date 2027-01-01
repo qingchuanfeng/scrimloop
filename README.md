@@ -14,7 +14,9 @@ One line can name several tags (e.g. `comms + rotation`); its mistakes are
 split across them so one bad night cannot inflate every weakness at full
 weight. ScrimLoop scores recurring weaknesses (mistakes, weighted up after
 losses, decaying with age), labels each trend (worsening / improving /
-steady / new, newer half of sessions vs older half), allocates your practice budget across them in 5-minute
+steady / new, newer half of sessions vs older half), shows a coach summary
+(overall W–L record and win rate, per-tag W–L, and a focus-first pick that
+boosts worsening weaknesses over merely large improving ones), allocates your practice budget across them in 5-minute
 blocks, lays the blocks over the next N days, and exports the plan as a
 calendar (.ics) file. Lines it cannot read are flagged, never silently
 dropped. Everything runs locally in the browser; no account, no upload.

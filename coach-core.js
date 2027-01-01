@@ -83,9 +83,11 @@ export function weaknessScores(entries) {
     // night cannot inflate every weakness it mentions at full weight.
     const share = e.mistakes / tags.length;
     for (const tag of tags) {
-      const cur = byTag.get(tag) || { tag, score: 0, sessions: 0, mistakes: 0, history: [] };
+      const cur = byTag.get(tag) || { tag, score: 0, sessions: 0, mistakes: 0, wins: 0, losses: 0, history: [] };
       cur.score += share * (e.result === 'L' ? 1.5 : 1) * recency;
       cur.sessions += 1; cur.mistakes += share;
+      if (e.result === 'W') cur.wins += 1;
+      if (e.result === 'L') cur.losses += 1;
       cur.history.push({ date: e.date, mistakes: share });
       byTag.set(tag, cur);
     }
@@ -95,6 +97,25 @@ export function weaknessScores(entries) {
     delete cur.history;
   }
   return [...byTag.values()].sort((a, b) => b.score - a.score);
+}
+
+// One-screen coach summary: overall record plus where to focus first.
+// A worsening weakness outranks a merely large but improving one, so the
+// focus pick boosts worsening scores and discounts improving ones.
+export function coachSummary(entries, scores) {
+  const wins = entries.filter((e) => e.result === 'W').length;
+  const losses = entries.filter((e) => e.result === 'L').length;
+  const decided = wins + losses;
+  const focusScore = (s) => s.score * (s.trend === 'worsening' ? 1.25 : s.trend === 'improving' ? 0.75 : 1);
+  const focus = scores.length ? [...scores].sort((a, b) => focusScore(b) - focusScore(a))[0] : null;
+  const improving = scores.filter((s) => s.trend === 'improving').map((s) => s.tag);
+  return {
+    sessions: entries.length, wins, losses,
+    winRate: decided ? Math.round(wins / decided * 100) : null,
+    focusTag: focus?.tag ?? null,
+    focusTrend: focus?.trend ?? null,
+    improving,
+  };
 }
 
 // Split total practice minutes across tags by score, rounded to 5-minute blocks.

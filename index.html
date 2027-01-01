@@ -19,7 +19,7 @@
   button.ghost { background: #232946; }
   .bar { height: 10px; background: #232946; border-radius: 5px; overflow: hidden; }
   .bar i { display: block; height: 100%; background: #5b7cff; }
-  .weak { display: grid; grid-template-columns: 110px 1fr 210px; gap: 10px;
+  .weak { display: grid; grid-template-columns: 110px 1fr 260px; gap: 10px;
     align-items: center; margin: 8px 0; font-size: 14px; }
   .day { background: #171b30; border: 1px solid #2b3257; border-radius: 10px;
     padding: 12px 16px; margin: 10px 0; }
@@ -49,7 +49,7 @@
   <div id="out"></div>
 </main>
 <script type="module">
-import { parseLog, weaknessScores, buildPlan, planToICS, TAGS } from './coach-core.js';
+import { parseLog, weaknessScores, buildPlan, planToICS, coachSummary, TAGS } from './coach-core.js';
 
 const SAMPLE = [
   '2026-12-28 vs Falcons | comms | L | mistakes 6 | late callouts',
@@ -74,15 +74,22 @@ function render() {
   }
   const days = Math.max(1, +$('days').value || 7);
   const mpd = Math.max(10, +$('mpd').value || 60);
-  const { allocation, plan } = buildPlan(weaknessScores(entries), { days, minutesPerDay: mpd });
+  const scores = weaknessScores(entries);
+  const summary = coachSummary(entries, scores);
+  const { allocation, plan } = buildPlan(scores, { days, minutesPerDay: mpd });
   lastPlan = plan;
   const max = Math.max(...allocation.map((a) => a.score));
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   out.innerHTML =
+    `<div class="day"><h3>Coach summary</h3><div>${summary.sessions} sessions` +
+    (summary.winRate === null ? '' : ` · ${summary.wins}W–${summary.losses}L (${summary.winRate}% win rate)`) +
+    ` · focus first: <strong>${TAGS[summary.focusTag].label}</strong> (${summary.focusTrend})` +
+    (summary.improving.length ? ` · improving: ${summary.improving.map((t) => TAGS[t].label).join(', ')}` : '') +
+    '</div></div>' +
     '<h2>Weakness ranking</h2>' +
     allocation.map((a) => `<div class="weak"><span>${TAGS[a.tag].label}</span>
       <span class="bar"><i style="width:${Math.round(a.score / max * 100)}%"></i></span>
-      <span>${a.minutes} min · ${a.sessions} sessions · ${a.trend}${a.trendPct ? ` (${a.trendPct > 0 ? '+' : ''}${a.trendPct}%)` : ''}</span></div>`).join('') +
+      <span>${a.minutes} min · ${a.sessions} sessions · ${a.wins}W–${a.losses}L · ${a.trend}${a.trendPct ? ` (${a.trendPct > 0 ? '+' : ''}${a.trendPct}%)` : ''}</span></div>`).join('') +
     (flagged.length ? `<p class="warn">Not counted (needs a date + tag):<br>${flagged.map(esc).join('<br>')}</p>` : '') +
     '<h2>Drill plan</h2>' +
     plan.map((d) => `<div class="day"><h3>${d.date.toLocaleDateString(undefined,
