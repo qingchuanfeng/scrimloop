@@ -92,3 +92,30 @@ test('coach summary reports record, per-tag W-L, and focus pick', () => {
   assert.deepEqual(picked.improving, ['aim']);
   assert.equal(picked.winRate, null);
 });
+
+test('score line fills in the result; the date is never read as a score', () => {
+  const { entries } = parseLog([
+    '2027-01-03 vs Falcons | comms | 9-13 | mistakes 6',
+    '2027-01-04 vs Nova | aim | 13:9 | mistakes 2',
+    '2027-01-05 vs Nova | rotation | 12-12 | mistakes 3',
+    '2027-01-06 vs Nova | utility | mistakes 1',
+    '2027-01-07 vs Nova | economy | W | 9-13 | mistakes 1',
+  ].join('\n'));
+  assert.deepEqual(entries.map((e) => e.result), ['L', 'W', 'D', null, 'W']);
+  assert.deepEqual(entries[0].score, { ours: 9, theirs: 13, margin: 4 });
+  assert.equal(entries[3].score, null); // 01-06 in the date is not a score
+  const summary = coachSummary(entries, weaknessScores(entries));
+  assert.equal(summary.draws, 1);
+  assert.equal(summary.winRate, 67); // draws excluded from the rate
+});
+
+test('a blowout loss weighs more than a nail-biter at equal mistakes', () => {
+  const blowout = weaknessScores(parseLog(
+    '2027-01-03 vs A | comms | 3-13 | mistakes 5').entries)[0];
+  const close = weaknessScores(parseLog(
+    '2027-01-03 vs A | comms | 11-13 | mistakes 5').entries)[0];
+  const noScore = weaknessScores(parseLog(
+    '2027-01-03 vs A | comms | L | mistakes 5').entries)[0];
+  assert.ok(blowout.score > close.score);
+  assert.ok(close.score > noScore.score);
+});
