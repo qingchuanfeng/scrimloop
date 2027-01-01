@@ -240,6 +240,29 @@ export function opponentBreakdown(entries) {
     (a.winRate ?? 101) - (b.winRate ?? 101) || a.opponent.localeCompare(b.opponent));
 }
 
+// Close-game split: scored games decided by two rounds or fewer vs the
+// rest. A team that only loses the nail-biters has a closing problem,
+// not a general one — avg mistakes shows whether errors spike late.
+export function closeGameSplit(entries) {
+  const bucket = () => ({ games: 0, wins: 0, losses: 0, draws: 0, mistakes: 0 });
+  const close = bucket(), comfortable = bucket();
+  for (const e of entries) {
+    if (!e.score) continue;
+    const b = e.score.margin <= 2 ? close : comfortable;
+    b.games += 1; b.mistakes += e.mistakes;
+    if (e.result === 'W') b.wins += 1;
+    if (e.result === 'L') b.losses += 1;
+    if (e.result === 'D') b.draws += 1;
+  }
+  const finish = ({ mistakes, ...rest }) => {
+    const decided = rest.wins + rest.losses;
+    return { ...rest,
+      winRate: decided ? Math.round(rest.wins / decided * 100) : null,
+      avgMistakes: rest.games ? Math.round(mistakes / rest.games * 10) / 10 : null };
+  };
+  return { close: finish(close), comfortable: finish(comfortable) };
+}
+
 // Recent form: last five decided-or-drawn sessions in date order (input
 // order breaks same-day ties) plus the current win/loss streak. A draw
 // breaks a streak; sessions with no result are simply not counted.
@@ -295,6 +318,7 @@ export function coachSummary(entries, scores) {
     weakestMap: weakest ? { map: weakest.map, winRate: weakest.winRate, topTag: weakest.topTag } : null,
     nemesis: nemesis ? { opponent: nemesis.opponent, wins: nemesis.wins, losses: nemesis.losses, winRate: nemesis.winRate, topTag: nemesis.topTag } : null,
     form: formSummary(entries),
+    closeGames: closeGameSplit(entries),
   };
 }
 

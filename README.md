@@ -24,7 +24,10 @@ and it adds a per-opponent breakdown too, calling out your nemesis — the
 team that leads the head-to-head over at least two decided games — and
 the weakness they keep punishing. The coach summary also shows recent
 form — your last five results and the current win/loss streak (a draw
-breaks a streak) — so momentum is visible next to the overall record.
+breaks a streak) — so momentum is visible next to the overall record. Scored games also get
+a close-game split — decided by two rounds or fewer vs the rest, with
+mistakes per game in each bucket — so a team that only loses the
+nail-biters can see its closing problem instead of a general one.
 
 One line can name several tags (e.g. `comms + rotation`); its mistakes are
 split across them so one bad night cannot inflate every weakness at full

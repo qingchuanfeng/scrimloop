@@ -67,7 +67,7 @@
 
   <p>One session per line, e.g.
   <code>2027-01-03 vs Falcons on Ascent | comms | 9-13 | mistakes 6</code>
-  (tags: aim, comms, utility, rotation, economy, decisions — the same tags written in Chinese are recognized too; one line can name several tags, e.g. comms + rotation; a score like 9-13, your rounds first, fills in the win/loss for you; name the map — on Ascent, or map: X for any map — the side — attack or defense — and the opponent — vs Falcons — to get per-map, per-side, and per-opponent breakdowns).</p>
+  (tags: aim, comms, utility, rotation, economy, decisions — the same tags written in Chinese are recognized too; one line can name several tags, e.g. comms + rotation; a score like 9-13, your rounds first, fills in the win/loss for you; name the map — on Ascent, or map: X for any map — the side — attack or defense — and the opponent — vs Falcons — to get per-map, per-side, and per-opponent breakdowns; scored games also get a close-game split, decided by two rounds or fewer vs the rest).</p>
   <textarea id="log" aria-label="Scrim log"></textarea>
   <div class="row">
     <label>Days <input id="days" type="number" min="1" max="30" value="7"></label>
@@ -79,7 +79,7 @@
   <div id="out"></div>
 </main>
 <script type="module">
-import { parseLog, weaknessScores, buildPlan, planToICS, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, TAGS } from './coach-core.js';
+import { parseLog, weaknessScores, buildPlan, planToICS, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, closeGameSplit, TAGS } from './coach-core.js';
 
 const SAMPLE = [
   '2026-12-28 vs Falcons on Ascent | comms | attack | 9-13 | mistakes 6 | late callouts',
@@ -125,6 +125,7 @@ function render() {
     (summary.nemesis ? ` · nemesis: <strong>${esc(summary.nemesis.opponent)}</strong> (${summary.nemesis.wins}W–${summary.nemesis.losses}L, mostly ${TAGS[summary.nemesis.topTag].label.toLowerCase()})` : '') +
     (summary.form.lastFive.games ? ` · form (last ${summary.form.lastFive.games}): ${summary.form.lastFive.wins}W–${summary.form.lastFive.losses}L${summary.form.lastFive.draws ? `–${summary.form.lastFive.draws}D` : ''}` : '') +
     (summary.form.streakCount >= 2 ? ` · streak: <strong>${summary.form.streakType}${summary.form.streakCount}</strong>` : '') +
+    (summary.closeGames.close.games ? ` · close games (\u22642 rounds): ${summary.closeGames.close.wins}W–${summary.closeGames.close.losses}L${summary.closeGames.close.draws ? `–${summary.closeGames.close.draws}D` : ''}` : '') +
     '</div></div>' +
     '<h2>Weakness ranking</h2>' +
     allocation.map((a) => `<div class="weak"><span>${TAGS[a.tag].label}</span>
@@ -142,6 +143,10 @@ function render() {
       '<h2>Opponent breakdown</h2>' + opps.map((m) =>
         `<div class="weak"><span>${esc(m.opponent)}</span><span>${m.sessions} sessions · ${m.wins}W–${m.losses}L${m.draws ? `–${m.draws}D` : ''}${m.winRate === null ? '' : ` (${m.winRate}%)`}</span><span>${m.avgMistakes} mistakes/game · mostly ${TAGS[m.topTag].label.toLowerCase()}</span></div>`).join('')
       : ''; })() +
+    (() => { const cg = closeGameSplit(entries); const row = (label, b) => b.games ?
+      `<div class="weak"><span>${label}</span><span>${b.games} games · ${b.wins}W–${b.losses}L${b.draws ? `–${b.draws}D` : ''}${b.winRate === null ? '' : ` (${b.winRate}%)`}</span><span>${b.avgMistakes} mistakes/game</span></div>` : '';
+      return (cg.close.games || cg.comfortable.games) ?
+      '<h2>Close-game split</h2>' + row('Close (\u22642 rounds)', cg.close) + row('Comfortable', cg.comfortable) : ''; })() +
     (flagged.length ? `<p class="warn">Not counted (needs a date + tag):<br>${flagged.map(esc).join('<br>')}</p>` : '') +
     '<h2>Drill plan</h2>' +
     plan.map((d) => `<div class="day"><h3>${d.date.toLocaleDateString('en-US',
