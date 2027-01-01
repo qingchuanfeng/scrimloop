@@ -1,0 +1,150 @@
+// ScrimLoop core logic — pure functions, shared by the page and the tests.
+
+export const TAGS = {
+  aim:       { label: 'Aim',       keywords: ['aim', 'flick', 'tracking', '瞄准', '枪法'], drill: 'Deathmatch + flick ladder, VOD-check crosshair placement' },
+  comms:     { label: 'Comms',     keywords: ['comms', 'callout', 'communication', '沟通', '报点'], drill: 'Callout-only scrims: one voice, timed info relays' },
+  utility:   { label: 'Utility',   keywords: ['utility', 'smoke', 'flash', '道具', '烟', '闪'], drill: 'Lineup reps per map, then utility-timing dry runs' },
+  rotation:  { label: 'Rotation',  keywords: ['rotation', 'rotate', '转点', '回防'], drill: 'Rotation timing drills from every default setup' },
+  economy:   { label: 'Economy',   keywords: ['economy', 'eco', 'buy', '经济', '起枪'], drill: 'Buy-round decision quiz + eco-round set plays' },
+  decisions: { label: 'Decisions', keywords: ['decision', 'mid-round', 'calling', '决策', '指挥'], drill: 'Paused-VOD decision review: call it before unpausing' },
+};
+
+function parseDate(text) {
+  let m = text.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return makeDate(+m[1], +m[2], +m[3]);
+  m = text.match(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/); // US MM/DD/YYYY
+  if (m) return makeDate(+m[3], +m[1], +m[2]);
+  return null;
+}
+
+function makeDate(y, mo, d) {
+  const dt = new Date(y, mo - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+  return dt;
+}
+
+export function parseLine(line) {
+  const raw = line.trim();
+  if (!raw) return null;
+  const date = parseDate(raw);
+  const lower = raw.toLowerCase();
+
+  // A session can expose several weaknesses at once (e.g. "comms + rotation").
+  const tags = Object.entries(TAGS)
+    .filter(([, def]) => def.keywords.some((k) => lower.includes(k.toLowerCase())))
+    .map(([key]) => key);
+  const tag = tags[0] ?? null;
+
+  let result = null;
+  if (/(^|[\s|])(w|win|won)([\s|]|$)/i.test(raw) || raw.includes('胜')) result = 'W';
+  if (/(^|[\s|])(l|loss|lost)([\s|]|$)/i.test(raw) || raw.includes('负')) result = 'L';
+
+  let mistakes = 1;
+  const mm = raw.match(/(?:mistakes?|errors?|失误|错误)\s*[:：]?\s*(\d+)/i) || raw.match(/[x×]\s*(\d+)\s*$/i);
+  if (mm) mistakes = Math.max(0, parseInt(mm[1], 10));
+
+  return { raw, date, tag, tags, result, mistakes, usable: Boolean(date && tag) };
+}
+
+export function parseLog(text) {
+  const entries = text.split(/\r?\n/).map(parseLine).filter(Boolean);
+  return {
+    entries: entries.filter((e) => e.usable),
+    flagged: entries.filter((e) => !e.usable).map((e) => e.raw),
+  };
+}
+
+// Trend per tag: average mistakes in the newer half of its sessions vs
+// the older half. Needs at least 2 sessions on different days to call it.
+export function trendOf(history) {
+  const sorted = [...history].sort((a, b) => a.date - b.date);
+  if (sorted.length < 2 || sorted[0].date.getTime() === sorted.at(-1).date.getTime()) {
+    return { trend: 'new', trendPct: 0 };
+  }
+  const mid = Math.floor(sorted.length / 2);
+  const avg = (xs) => xs.reduce((sum, x) => sum + x.mistakes, 0) / xs.length;
+  const before = avg(sorted.slice(0, mid));
+  const after = avg(sorted.slice(mid));
+  if (!before) return { trend: after ? 'worsening' : 'steady', trendPct: 0 };
+  const pct = Math.round((after - before) / before * 100);
+  return { trend: pct >= 20 ? 'worsening' : pct <= -20 ? 'improving' : 'steady', trendPct: pct };
+}
+
+// Weakness score per tag: mistakes, weighted up after losses, decaying with age.
+export function weaknessScores(entries) {
+  if (!entries.length) return [];
+  const latest = Math.max(...entries.map((e) => e.date.getTime()));
+  const byTag = new Map();
+  for (const e of entries) {
+    const ageDays = (latest - e.date.getTime()) / 86400000;
+    const recency = Math.max(0.5, 1 - ageDays / 60);
+    const tags = e.tags?.length ? e.tags : [e.tag];
+    // Split a multi-tag session's mistakes across its tags so one bad
+    // night cannot inflate every weakness it mentions at full weight.
+    const share = e.mistakes / tags.length;
+    for (const tag of tags) {
+      const cur = byTag.get(tag) || { tag, score: 0, sessions: 0, mistakes: 0, history: [] };
+      cur.score += share * (e.result === 'L' ? 1.5 : 1) * recency;
+      cur.sessions += 1; cur.mistakes += share;
+      cur.history.push({ date: e.date, mistakes: share });
+      byTag.set(tag, cur);
+    }
+  }
+  for (const cur of byTag.values()) {
+    Object.assign(cur, trendOf(cur.history));
+    delete cur.history;
+  }
+  return [...byTag.values()].sort((a, b) => b.score - a.score);
+}
+
+// Split total practice minutes across tags by score, rounded to 5-minute blocks.
+export function allocateMinutes(scores, totalMinutes) {
+  const totalScore = scores.reduce((s, x) => s + x.score, 0);
+  if (!totalScore || totalMinutes <= 0) return scores.map((s) => ({ ...s, minutes: 0 }));
+  const alloc = scores.map((s) => ({
+    ...s,
+    minutes: Math.max(5, Math.round((totalMinutes * s.score / totalScore) / 5) * 5),
+  }));
+  // Fix rounding drift on the biggest block so the plan sums to the budget.
+  const drift = totalMinutes - alloc.reduce((s, x) => s + x.minutes, 0);
+  alloc[0].minutes = Math.max(5, alloc[0].minutes + drift);
+  return alloc;
+}
+
+// Lay the allocation over N days, strongest weakness first each day.
+export function buildPlan(scores, { days = 7, minutesPerDay = 60, startDate = new Date() } = {}) {
+  const alloc = allocateMinutes(scores, days * minutesPerDay)
+    .map((a) => ({ ...a, remaining: a.minutes }));
+  const plan = [];
+  for (let d = 0; d < days; d++) {
+    const date = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + d);
+    let budget = minutesPerDay;
+    const blocks = [];
+    for (const a of alloc) {
+      if (budget <= 0) break;
+      if (a.remaining <= 0) continue;
+      const mins = Math.min(budget, a.remaining);
+      blocks.push({ tag: a.tag, minutes: mins, drill: TAGS[a.tag].drill });
+      a.remaining -= mins; budget -= mins;
+    }
+    plan.push({ date, blocks });
+  }
+  return { allocation: alloc.map(({ remaining, ...rest }) => rest), plan };
+}
+
+function icsDate(dt, hour = 19) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${dt.getFullYear()}${p(dt.getMonth() + 1)}${p(dt.getDate())}T${p(hour)}0000`;
+}
+
+export function planToICS(plan) {
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ScrimLoop//EN'];
+  plan.forEach((day, i) => {
+    if (!day.blocks.length) return;
+    const summary = day.blocks.map((b) => `${TAGS[b.tag].label} ${b.minutes}m`).join(' + ');
+    lines.push('BEGIN:VEVENT', `UID:scrimloop-${i}-${icsDate(day.date)}@scrimloop`,
+      `DTSTART:${icsDate(day.date)}`, `SUMMARY:ScrimLoop drills — ${summary}`, 'END:VEVENT');
+  });
+  lines.push('END:VCALENDAR');
+  return lines.join('\r\n');
+}

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ScrimLoop — turn scrim notes into a drill plan</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #0f1220; color: #e8eaf2; }
+  main { max-width: 880px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { margin-bottom: 4px; } .sub { color: #9aa3c0; margin-top: 0; }
+  textarea { width: 100%; min-height: 150px; background: #171b30; color: inherit;
+    border: 1px solid #2b3257; border-radius: 10px; padding: 12px; box-sizing: border-box; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin: 12px 0; }
+  label { font-size: 14px; color: #9aa3c0; display: grid; gap: 4px; }
+  input { background: #171b30; color: inherit; border: 1px solid #2b3257;
+    border-radius: 8px; padding: 8px; width: 90px; }
+  button { background: #5b7cff; color: #fff; border: 0; border-radius: 8px;
+    padding: 10px 18px; cursor: pointer; font-weight: 600; }
+  button.ghost { background: #232946; }
+  .bar { height: 10px; background: #232946; border-radius: 5px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: #5b7cff; }
+  .weak { display: grid; grid-template-columns: 110px 1fr 210px; gap: 10px;
+    align-items: center; margin: 8px 0; font-size: 14px; }
+  .day { background: #171b30; border: 1px solid #2b3257; border-radius: 10px;
+    padding: 12px 16px; margin: 10px 0; }
+  .day h3 { margin: 0 0 6px; font-size: 15px; }
+  .warn { background: #3a2c14; border: 1px solid #8a6a2a; border-radius: 10px; padding: 12px 16px; }
+  code { color: #b9c4ff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ScrimLoop</h1>
+  <p class="sub">Paste messy scrim / match notes. ScrimLoop finds your recurring
+  weaknesses and builds a day-by-day drill plan that fits your practice budget.
+  Everything runs locally in your browser — no account, no upload.</p>
+
+  <p>One session per line, e.g.
+  <code>2027-01-03 vs Falcons | comms | L | mistakes 6</code>
+  (tags: aim, comms, utility, rotation, economy, decisions — Chinese tags work too; one line can name several tags, e.g. comms + rotation).</p>
+  <textarea id="log" aria-label="Scrim log"></textarea>
+  <div class="row">
+    <label>Days <input id="days" type="number" min="1" max="30" value="7"></label>
+    <label>Minutes / day <input id="mpd" type="number" min="10" step="5" value="60"></label>
+    <button id="go">Build my drill plan</button>
+    <button id="ics" class="ghost" disabled>Download calendar (.ics)</button>
+    <button id="copy" class="ghost" disabled>Copy plan</button>
+  </div>
+  <div id="out"></div>
+</main>
+<script type="module">
+import { parseLog, weaknessScores, buildPlan, planToICS, TAGS } from './coach-core.js';
+
+const SAMPLE = [
+  '2026-12-28 vs Falcons | comms | L | mistakes 6 | late callouts',
+  '2026-12-30 AimLab ranked | aim | W | mistakes 2',
+  '2027-01-02 vs Nova | rotation | L | mistakes 4',
+  '2027-01-02 训练赛 沟通 | 负 | 失误 3',
+  '2027-01-03 vs Nova | comms + rotation | L | mistakes 8',
+].join('\n');
+
+const $ = (id) => document.getElementById(id);
+$('log').value = localStorage.getItem('scrimloop-log') || SAMPLE;
+let lastPlan = null;
+
+function render() {
+  localStorage.setItem('scrimloop-log', $('log').value);
+  const { entries, flagged } = parseLog($('log').value);
+  const out = $('out');
+  if (!entries.length) {
+    out.innerHTML = '<p class="warn">No usable lines yet — each line needs a date and a focus tag.</p>';
+    $('ics').disabled = $('copy').disabled = true;
+    return;
+  }
+  const days = Math.max(1, +$('days').value || 7);
+  const mpd = Math.max(10, +$('mpd').value || 60);
+  const { allocation, plan } = buildPlan(weaknessScores(entries), { days, minutesPerDay: mpd });
+  lastPlan = plan;
+  const max = Math.max(...allocation.map((a) => a.score));
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  out.innerHTML =
+    '<h2>Weakness ranking</h2>' +
+    allocation.map((a) => `<div class="weak"><span>${TAGS[a.tag].label}</span>
+      <span class="bar"><i style="width:${Math.round(a.score / max * 100)}%"></i></span>
+      <span>${a.minutes} min · ${a.sessions} sessions · ${a.trend}${a.trendPct ? ` (${a.trendPct > 0 ? '+' : ''}${a.trendPct}%)` : ''}</span></div>`).join('') +
+    (flagged.length ? `<p class="warn">Not counted (needs a date + tag):<br>${flagged.map(esc).join('<br>')}</p>` : '') +
+    '<h2>Drill plan</h2>' +
+    plan.map((d) => `<div class="day"><h3>${d.date.toLocaleDateString(undefined,
+      { weekday: 'short', month: 'short', day: 'numeric' })}</h3>${
+      d.blocks.length ? d.blocks.map((b) =>
+        `<div><strong>${TAGS[b.tag].label} — ${b.minutes} min.</strong> ${b.drill}</div>`).join('')
+        : '<div>Rest / free play</div>'}</div>`).join('');
+  $('ics').disabled = $('copy').disabled = false;
+}
+
+$('go').addEventListener('click', render);
+$('ics').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([planToICS(lastPlan)], { type: 'text/calendar' }));
+  a.download = 'scrimloop-plan.ics'; a.click(); URL.revokeObjectURL(a.href);
+});
+$('copy').addEventListener('click', async () => {
+  const text = lastPlan.map((d) => `${d.date.toDateString()}: ` +
+    d.blocks.map((b) => `${TAGS[b.tag].label} ${b.minutes}m`).join(', ')).join('\n');
+  await navigator.clipboard.writeText(text);
+  $('copy').textContent = 'Copied';
+  setTimeout(() => { $('copy').textContent = 'Copy plan'; }, 1500);
+});
+render();
+</script>
+</body>
+</html>
