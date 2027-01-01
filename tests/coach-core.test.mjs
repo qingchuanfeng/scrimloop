@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary } from '../coach-core.js';
+import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown } from '../coach-core.js';
 
 const LOG = `
 2026-12-28 vs Falcons | comms | L | mistakes 6 | late callouts
@@ -118,4 +118,34 @@ test('a blowout loss weighs more than a nail-biter at equal mistakes', () => {
     '2027-01-03 vs A | comms | L | mistakes 5').entries)[0];
   assert.ok(blowout.score > close.score);
   assert.ok(close.score > noScore.score);
+});
+
+test('map names parse from "on Ascent" or explicit "map: X", absent stays null', () => {
+  const { entries } = parseLog([
+    '2027-01-03 vs Falcons on Ascent | comms | 9-13 | mistakes 6',
+    '2027-01-04 vs Nova | aim | W | map: pearl | mistakes 2',
+    '2027-01-05 vs Nova | rotation | L | mistakes 3',
+  ].join('\n'));
+  assert.deepEqual(entries.map((e) => e.map), ['Ascent', 'Pearl', null]);
+});
+
+test('map breakdown aggregates record, mistakes, and the map\'s top weakness', () => {
+  const { entries } = parseLog([
+    '2026-12-28 vs Falcons on Ascent | comms | 9-13 | mistakes 6',
+    '2027-01-02 scrim vs Nova on Ascent | comms | L | mistakes 3',
+    '2027-01-03 vs Nova on Ascent | comms + rotation | 5-13 | mistakes 8',
+    '2027-01-02 vs Nova on Lotus | rotation | 11-13 | mistakes 4',
+    '2027-01-04 vs Nova on Lotus | aim | 13-9 | mistakes 2',
+  ].join('\n'));
+  const maps = mapBreakdown(entries);
+  assert.equal(maps[0].map, 'Ascent'); // most sessions first
+  assert.deepEqual(
+    { s: maps[0].sessions, w: maps[0].wins, l: maps[0].losses, wr: maps[0].winRate, avg: maps[0].avgMistakes, top: maps[0].topTag },
+    { s: 3, w: 0, l: 3, wr: 0, avg: 5.7, top: 'comms' });
+  assert.equal(maps[1].winRate, 50);
+  const summary = coachSummary(entries, weaknessScores(entries));
+  assert.deepEqual(summary.weakestMap, { map: 'Ascent', winRate: 0, topTag: 'comms' });
+  // One decided game is noise: no weakest-map call yet.
+  const thin = parseLog('2027-01-03 vs A on Bind | aim | L | mistakes 5').entries;
+  assert.equal(coachSummary(thin, weaknessScores(thin)).weakestMap, null);
 });
