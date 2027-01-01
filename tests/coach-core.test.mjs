@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown, sideBreakdown } from '../coach-core.js';
+import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown } from '../coach-core.js';
 
 const LOG = `
 2026-12-28 vs Falcons | comms | L | mistakes 6 | late callouts
@@ -184,4 +184,39 @@ test('side breakdown aggregates record, mistakes, and top weakness per side', ()
     { s: sides[0].sessions, w: sides[0].wins, l: sides[0].losses, wr: sides[0].winRate, avg: sides[0].avgMistakes, top: sides[0].topTag },
     { s: 2, w: 0, l: 2, wr: 0, avg: 7, top: 'comms' });
   assert.equal(sides[1].winRate, 100);
+});
+
+test('opponent parses from "vs X", absent stays null', () => {
+  const { entries } = parseLog([
+    '2027-01-03 vs Falcons on Ascent | comms | 9-13 | mistakes 6',
+    '2027-01-04 scrim vs. nova | aim | W | mistakes 2',
+    '2027-01-05 AimLab ranked | aim | W | mistakes 1',
+  ].join('\n'));
+  assert.deepEqual(entries.map((e) => e.opponent), ['Falcons', 'Nova', null]);
+});
+
+test('opponent breakdown aggregates record and names the nemesis', () => {
+  const { entries } = parseLog([
+    '2027-01-02 vs Nova on Lotus | rotation | 11-13 | mistakes 4',
+    '2027-01-03 vs Nova on Ascent | comms + rotation | 5-13 | mistakes 8',
+    '2027-01-04 vs Falcons | comms | 13-9 | mistakes 2',
+    '2027-01-05 vs Falcons | aim | 13-7 | mistakes 1',
+  ].join('\n'));
+  const opps = opponentBreakdown(entries);
+  assert.equal(opps.length, 2);
+  const nova = opps.find((o) => o.opponent === 'Nova');
+  assert.deepEqual(
+    { s: nova.sessions, w: nova.wins, l: nova.losses, wr: nova.winRate, avg: nova.avgMistakes, top: nova.topTag },
+    { s: 2, w: 0, l: 2, wr: 0, avg: 6, top: 'rotation' });
+  const summary = coachSummary(entries, weaknessScores(entries));
+  assert.deepEqual(summary.nemesis,
+    { opponent: 'Nova', wins: 0, losses: 2, winRate: 0, topTag: 'rotation' });
+  // One loss is noise, and a winning head-to-head is never a nemesis.
+  const thin = parseLog('2027-01-03 vs A | aim | L | mistakes 5').entries;
+  assert.equal(coachSummary(thin, weaknessScores(thin)).nemesis, null);
+  const ahead = parseLog([
+    '2027-01-03 vs A | aim | W | mistakes 2',
+    '2027-01-04 vs A | aim | L | mistakes 3',
+  ].join('\n')).entries;
+  assert.equal(coachSummary(ahead, weaknessScores(ahead)).nemesis, null);
 });
