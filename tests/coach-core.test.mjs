@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, formSummary } from '../coach-core.js';
+import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, formSummary, closeGameSplit } from '../coach-core.js';
 
 const LOG = `
 2026-12-28 vs Falcons | comms | L | mistakes 6 | late callouts
@@ -260,4 +260,26 @@ test('a draw breaks the streak; result-less lines are not counted', () => {
   ].join('\n')).entries;
   assert.equal(formSummary(shuffled).streakCount, 2);
   assert.equal(formSummary([]).lastFive.games, 0);
+});
+
+test('close-game split separates nail-biters from comfortable games', () => {
+  const { entries } = parseLog([
+    '2027-01-01 vs A | comms | 11-13 | mistakes 6',
+    '2027-01-02 vs B | comms | 13-11 | mistakes 4',
+    '2027-01-03 vs C | aim | 12-12 | mistakes 5',
+    '2027-01-04 vs D | aim | 13-5 | mistakes 1',
+    '2027-01-05 vs E | aim | 5-13 | mistakes 7',
+    '2027-01-06 vs F | aim | W | mistakes 2',
+  ].join('\n'));
+  const split = closeGameSplit(entries);
+  // Margin 2 counts as close; the unscored win is in neither bucket.
+  assert.deepEqual(split.close,
+    { games: 3, wins: 1, losses: 1, draws: 1, winRate: 50, avgMistakes: 5 });
+  assert.deepEqual(split.comfortable,
+    { games: 2, wins: 1, losses: 1, draws: 0, winRate: 50, avgMistakes: 4 });
+  assert.deepEqual(coachSummary(entries, weaknessScores(entries)).closeGames, split);
+  const empty = closeGameSplit([]);
+  assert.equal(empty.close.games, 0);
+  assert.equal(empty.close.winRate, null);
+  assert.equal(empty.close.avgMistakes, null);
 });
