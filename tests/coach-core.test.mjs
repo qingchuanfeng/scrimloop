@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf } from '../coach-core.js';
+import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary } from '../coach-core.js';
 
 const LOG = `
 2026-12-28 vs Falcons | comms | L | mistakes 6 | late callouts
@@ -69,4 +69,26 @@ test('trend compares newer half of sessions against the older half', () => {
     '2027-01-05 b | aim | L | mistakes 8',
   ].join('\n'));
   assert.equal(weaknessScores(entries)[0].trend, 'worsening');
+});
+
+test('coach summary reports record, per-tag W-L, and focus pick', () => {
+  const { entries } = parseLog(LOG);
+  const scores = weaknessScores(entries);
+  const summary = coachSummary(entries, scores);
+  assert.equal(summary.sessions, 4);
+  assert.equal(summary.wins, 1);
+  assert.equal(summary.losses, 3);
+  assert.equal(summary.winRate, 25);
+  assert.equal(summary.focusTag, 'comms');
+  const comms = scores.find((s) => s.tag === 'comms');
+  assert.equal(comms.wins, 0);
+  assert.equal(comms.losses, 2);
+  // A worsening weakness outranks a slightly larger improving one.
+  const picked = coachSummary([], [
+    { tag: 'aim', score: 10, trend: 'improving' },
+    { tag: 'comms', score: 9, trend: 'worsening' },
+  ]);
+  assert.equal(picked.focusTag, 'comms');
+  assert.deepEqual(picked.improving, ['aim']);
+  assert.equal(picked.winRate, null);
 });
