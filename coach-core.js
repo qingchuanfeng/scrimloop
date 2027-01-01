@@ -9,6 +9,22 @@ export const TAGS = {
   decisions: { label: 'Decisions', keywords: ['decision', 'mid-round', 'calling', '决策', '指挥'], drill: 'Paused-VOD decision review: call it before unpausing' },
 };
 
+// Maps a note can name outright ("on Ascent"); an explicit "map: X"
+// accepts any single-word map name, for games beyond this list.
+export const MAPS = ['Ascent', 'Bind', 'Haven', 'Lotus', 'Sunset', 'Icebox',
+  'Breeze', 'Abyss', 'Corrode', 'Mirage', 'Inferno', 'Nuke', 'Ancient',
+  'Anubis', 'Dust2', 'Overpass'];
+
+function parseMap(raw) {
+  const explicit = raw.match(/\bmap\s*[:=]\s*([A-Za-z][\w-]*)/i);
+  if (explicit) {
+    const name = explicit[1];
+    return name[0].toUpperCase() + name.slice(1);
+  }
+  const lower = raw.toLowerCase();
+  return MAPS.find((m) => new RegExp(`\\b${m.toLowerCase()}\\b`).test(lower)) ?? null;
+}
+
 function parseDate(text) {
   let m = text.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (m) return makeDate(+m[1], +m[2], +m[3]);
@@ -59,7 +75,7 @@ export function parseLine(line) {
   const mm = raw.match(/(?:mistakes?|errors?|失误|错误)\s*[:：]?\s*(\d+)/i) || raw.match(/[x×]\s*(\d+)\s*$/i);
   if (mm) mistakes = Math.max(0, parseInt(mm[1], 10));
 
-  return { raw, date, tag, tags, result, score, mistakes, usable: Boolean(date && tag) };
+  return { raw, date, tag, tags, result, score, mistakes, map: parseMap(raw), usable: Boolean(date && tag) };
 }
 
 export function parseLog(text) {
@@ -119,6 +135,36 @@ export function weaknessScores(entries) {
   return [...byTag.values()].sort((a, b) => b.score - a.score);
 }
 
+// Per-map record: where the team actually bleeds. topTag is the weakness
+// named most often on that map (mistake-weighted), so the drill plan can
+// be aimed at a map, not just a skill.
+export function mapBreakdown(entries) {
+  const byMap = new Map();
+  for (const e of entries) {
+    if (!e.map) continue;
+    const cur = byMap.get(e.map) || {
+      map: e.map, sessions: 0, wins: 0, losses: 0, draws: 0, mistakes: 0, tagWeight: {},
+    };
+    cur.sessions += 1; cur.mistakes += e.mistakes;
+    if (e.result === 'W') cur.wins += 1;
+    if (e.result === 'L') cur.losses += 1;
+    if (e.result === 'D') cur.draws += 1;
+    const tags = e.tags?.length ? e.tags : [e.tag];
+    for (const tag of tags) cur.tagWeight[tag] = (cur.tagWeight[tag] || 0) + e.mistakes / tags.length;
+    byMap.set(e.map, cur);
+  }
+  return [...byMap.values()].map(({ tagWeight, mistakes, ...rest }) => {
+    const decided = rest.wins + rest.losses;
+    return {
+      ...rest,
+      winRate: decided ? Math.round(rest.wins / decided * 100) : null,
+      avgMistakes: Math.round(mistakes / rest.sessions * 10) / 10,
+      topTag: Object.entries(tagWeight).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+    };
+  }).sort((a, b) => b.sessions - a.sessions ||
+    (a.winRate ?? 101) - (b.winRate ?? 101) || a.map.localeCompare(b.map));
+}
+
 // One-screen coach summary: overall record plus where to focus first.
 // A worsening weakness outranks a merely large but improving one, so the
 // focus pick boosts worsening scores and discounts improving ones.
@@ -130,12 +176,17 @@ export function coachSummary(entries, scores) {
   const focusScore = (s) => s.score * (s.trend === 'worsening' ? 1.25 : s.trend === 'improving' ? 0.75 : 1);
   const focus = scores.length ? [...scores].sort((a, b) => focusScore(b) - focusScore(a))[0] : null;
   const improving = scores.filter((s) => s.trend === 'improving').map((s) => s.tag);
+  // Weakest map needs at least two decided games — one bad night is noise.
+  const weakest = mapBreakdown(entries)
+    .filter((m) => m.wins + m.losses >= 2)
+    .sort((a, b) => a.winRate - b.winRate || b.losses - a.losses)[0] ?? null;
   return {
     sessions: entries.length, wins, losses, draws,
     winRate: decided ? Math.round(wins / decided * 100) : null,
     focusTag: focus?.tag ?? null,
     focusTrend: focus?.trend ?? null,
     improving,
+    weakestMap: weakest ? { map: weakest.map, winRate: weakest.winRate, topTag: weakest.topTag } : null,
   };
 }
 

@@ -49,8 +49,8 @@
   Everything runs locally in your browser — no account, no upload.</p>
 
   <p>One session per line, e.g.
-  <code>2027-01-03 vs Falcons | comms | 9-13 | mistakes 6</code>
-  (tags: aim, comms, utility, rotation, economy, decisions — the same tags written in Chinese are recognized too; one line can name several tags, e.g. comms + rotation; a score like 9-13, your rounds first, fills in the win/loss for you).</p>
+  <code>2027-01-03 vs Falcons on Ascent | comms | 9-13 | mistakes 6</code>
+  (tags: aim, comms, utility, rotation, economy, decisions — the same tags written in Chinese are recognized too; one line can name several tags, e.g. comms + rotation; a score like 9-13, your rounds first, fills in the win/loss for you; name the map — on Ascent, or map: X for any map — to get a per-map breakdown).</p>
   <textarea id="log" aria-label="Scrim log"></textarea>
   <div class="row">
     <label>Days <input id="days" type="number" min="1" max="30" value="7"></label>
@@ -62,14 +62,14 @@
   <div id="out"></div>
 </main>
 <script type="module">
-import { parseLog, weaknessScores, buildPlan, planToICS, coachSummary, TAGS } from './coach-core.js';
+import { parseLog, weaknessScores, buildPlan, planToICS, coachSummary, mapBreakdown, TAGS } from './coach-core.js';
 
 const SAMPLE = [
-  '2026-12-28 vs Falcons | comms | 9-13 | mistakes 6 | late callouts',
+  '2026-12-28 vs Falcons on Ascent | comms | 9-13 | mistakes 6 | late callouts',
   '2026-12-30 AimLab ranked | aim | W | mistakes 2',
-  '2027-01-02 vs Nova | rotation | 11-13 | mistakes 4',
-  '2027-01-02 scrim vs Nova | comms | L | mistakes 3 | quiet mid-round',
-  '2027-01-03 vs Nova | comms + rotation | 5-13 | mistakes 8',
+  '2027-01-02 vs Nova on Lotus | rotation | 11-13 | mistakes 4',
+  '2027-01-02 scrim vs Nova on Ascent | comms | L | mistakes 3 | quiet mid-round',
+  '2027-01-03 vs Nova on Ascent | comms + rotation | 5-13 | mistakes 8',
 ].join('\n');
 
 const $ = (id) => document.getElementById(id);
@@ -98,11 +98,16 @@ function render() {
     (summary.winRate === null ? '' : ` · ${summary.wins}W–${summary.losses}L${summary.draws ? `–${summary.draws}D` : ''} (${summary.winRate}% win rate)`) +
     ` · focus first: <strong>${TAGS[summary.focusTag].label}</strong> (${summary.focusTrend})` +
     (summary.improving.length ? ` · improving: ${summary.improving.map((t) => TAGS[t].label).join(', ')}` : '') +
+    (summary.weakestMap ? ` · weakest map: <strong>${esc(summary.weakestMap.map)}</strong> (${summary.weakestMap.winRate}% win rate, mostly ${TAGS[summary.weakestMap.topTag].label.toLowerCase()})` : '') +
     '</div></div>' +
     '<h2>Weakness ranking</h2>' +
     allocation.map((a) => `<div class="weak"><span>${TAGS[a.tag].label}</span>
       <span class="bar"><i style="width:${Math.round(a.score / max * 100)}%"></i></span>
       <span>${a.minutes} min · ${a.sessions} sessions · ${a.wins}W–${a.losses}L · ${a.trend}${a.trendPct ? ` (${a.trendPct > 0 ? '+' : ''}${a.trendPct}%)` : ''}</span></div>`).join('') +
+    (() => { const maps = mapBreakdown(entries); return maps.length ?
+      '<h2>Map breakdown</h2>' + maps.map((m) =>
+        `<div class="weak"><span>${esc(m.map)}</span><span>${m.sessions} sessions · ${m.wins}W–${m.losses}L${m.draws ? `–${m.draws}D` : ''}${m.winRate === null ? '' : ` (${m.winRate}%)`}</span><span>${m.avgMistakes} mistakes/game · mostly ${TAGS[m.topTag].label.toLowerCase()}</span></div>`).join('')
+      : ''; })() +
     (flagged.length ? `<p class="warn">Not counted (needs a date + tag):<br>${flagged.map(esc).join('<br>')}</p>` : '') +
     '<h2>Drill plan</h2>' +
     plan.map((d) => `<div class="day"><h3>${d.date.toLocaleDateString(undefined,
