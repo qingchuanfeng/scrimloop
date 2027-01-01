@@ -67,7 +67,7 @@
 
   <p>One session per line, e.g.
   <code>2027-01-03 vs Falcons on Ascent | comms | 9-13 | mistakes 6</code>
-  (tags: aim, comms, utility, rotation, economy, decisions — the same tags written in Chinese are recognized too; one line can name several tags, e.g. comms + rotation; a score like 9-13, your rounds first, fills in the win/loss for you; name the map — on Ascent, or map: X for any map — and the side — attack or defense — to get per-map and per-side breakdowns).</p>
+  (tags: aim, comms, utility, rotation, economy, decisions — the same tags written in Chinese are recognized too; one line can name several tags, e.g. comms + rotation; a score like 9-13, your rounds first, fills in the win/loss for you; name the map — on Ascent, or map: X for any map — the side — attack or defense — and the opponent — vs Falcons — to get per-map, per-side, and per-opponent breakdowns).</p>
   <textarea id="log" aria-label="Scrim log"></textarea>
   <div class="row">
     <label>Days <input id="days" type="number" min="1" max="30" value="7"></label>
@@ -79,7 +79,7 @@
   <div id="out"></div>
 </main>
 <script type="module">
-import { parseLog, weaknessScores, buildPlan, planToICS, coachSummary, mapBreakdown, sideBreakdown, TAGS } from './coach-core.js';
+import { parseLog, weaknessScores, buildPlan, planToICS, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, TAGS } from './coach-core.js';
 
 const SAMPLE = [
   '2026-12-28 vs Falcons on Ascent | comms | attack | 9-13 | mistakes 6 | late callouts',
@@ -122,6 +122,7 @@ function render() {
     ` · focus first: <strong>${TAGS[summary.focusTag].label}</strong> (${summary.focusTrend})` +
     (summary.improving.length ? ` · improving: ${summary.improving.map((t) => TAGS[t].label).join(', ')}` : '') +
     (summary.weakestMap ? ` · weakest map: <strong>${esc(summary.weakestMap.map)}</strong> (${summary.weakestMap.winRate}% win rate, mostly ${TAGS[summary.weakestMap.topTag].label.toLowerCase()})` : '') +
+    (summary.nemesis ? ` · nemesis: <strong>${esc(summary.nemesis.opponent)}</strong> (${summary.nemesis.wins}W–${summary.nemesis.losses}L, mostly ${TAGS[summary.nemesis.topTag].label.toLowerCase()})` : '') +
     '</div></div>' +
     '<h2>Weakness ranking</h2>' +
     allocation.map((a) => `<div class="weak"><span>${TAGS[a.tag].label}</span>
@@ -134,6 +135,10 @@ function render() {
     (() => { const sides = sideBreakdown(entries); return sides.length ?
       '<h2>Side breakdown</h2>' + sides.map((m) =>
         `<div class="weak"><span>${m.side === 'attack' ? 'Attack' : 'Defense'}</span><span>${m.sessions} sessions · ${m.wins}W–${m.losses}L${m.draws ? `–${m.draws}D` : ''}${m.winRate === null ? '' : ` (${m.winRate}%)`}</span><span>${m.avgMistakes} mistakes/game · mostly ${TAGS[m.topTag].label.toLowerCase()}</span></div>`).join('')
+      : ''; })() +
+    (() => { const opps = opponentBreakdown(entries); return opps.length ?
+      '<h2>Opponent breakdown</h2>' + opps.map((m) =>
+        `<div class="weak"><span>${esc(m.opponent)}</span><span>${m.sessions} sessions · ${m.wins}W–${m.losses}L${m.draws ? `–${m.draws}D` : ''}${m.winRate === null ? '' : ` (${m.winRate}%)`}</span><span>${m.avgMistakes} mistakes/game · mostly ${TAGS[m.topTag].label.toLowerCase()}</span></div>`).join('')
       : ''; })() +
     (flagged.length ? `<p class="warn">Not counted (needs a date + tag):<br>${flagged.map(esc).join('<br>')}</p>` : '') +
     '<h2>Drill plan</h2>' +

@@ -34,6 +34,15 @@ function parseSide(raw, lower) {
   return null;
 }
 
+// Opponent named after "vs" ("vs Falcons on Ascent"). One word only, so
+// trailing notes never leak into the name; absent stays null.
+function parseOpponent(raw) {
+  const m = raw.match(/\bvs\.?\s+([A-Za-z][\w-]*)/i);
+  if (!m) return null;
+  const name = m[1];
+  return name[0].toUpperCase() + name.slice(1);
+}
+
 function parseDate(text) {
   let m = text.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (m) return makeDate(+m[1], +m[2], +m[3]);
@@ -84,7 +93,7 @@ export function parseLine(line) {
   const mm = raw.match(/(?:mistakes?|errors?|失误|错误)\s*[:：]?\s*(\d+)/i) || raw.match(/[x×]\s*(\d+)\s*$/i);
   if (mm) mistakes = Math.max(0, parseInt(mm[1], 10));
 
-  return { raw, date, tag, tags, result, score, mistakes, map: parseMap(raw), side: parseSide(raw, lower), usable: Boolean(date && tag) };
+  return { raw, date, tag, tags, result, score, mistakes, map: parseMap(raw), side: parseSide(raw, lower), opponent: parseOpponent(raw), usable: Boolean(date && tag) };
 }
 
 export function parseLog(text) {
@@ -202,6 +211,35 @@ export function sideBreakdown(entries) {
   }).sort((a, b) => a.side.localeCompare(b.side));
 }
 
+// Per-opponent record: who keeps beating you, and which weakness they
+// punish. topTag uses the same mistake-weighted convention as maps/sides.
+export function opponentBreakdown(entries) {
+  const byOpponent = new Map();
+  for (const e of entries) {
+    if (!e.opponent) continue;
+    const cur = byOpponent.get(e.opponent) || {
+      opponent: e.opponent, sessions: 0, wins: 0, losses: 0, draws: 0, mistakes: 0, tagWeight: {},
+    };
+    cur.sessions += 1; cur.mistakes += e.mistakes;
+    if (e.result === 'W') cur.wins += 1;
+    if (e.result === 'L') cur.losses += 1;
+    if (e.result === 'D') cur.draws += 1;
+    const tags = e.tags?.length ? e.tags : [e.tag];
+    for (const tag of tags) cur.tagWeight[tag] = (cur.tagWeight[tag] || 0) + e.mistakes / tags.length;
+    byOpponent.set(e.opponent, cur);
+  }
+  return [...byOpponent.values()].map(({ tagWeight, mistakes, ...rest }) => {
+    const decided = rest.wins + rest.losses;
+    return {
+      ...rest,
+      winRate: decided ? Math.round(rest.wins / decided * 100) : null,
+      avgMistakes: Math.round(mistakes / rest.sessions * 10) / 10,
+      topTag: Object.entries(tagWeight).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+    };
+  }).sort((a, b) => b.sessions - a.sessions ||
+    (a.winRate ?? 101) - (b.winRate ?? 101) || a.opponent.localeCompare(b.opponent));
+}
+
 // One-screen coach summary: overall record plus where to focus first.
 // A worsening weakness outranks a merely large but improving one, so the
 // focus pick boosts worsening scores and discounts improving ones.
@@ -217,6 +255,11 @@ export function coachSummary(entries, scores) {
   const weakest = mapBreakdown(entries)
     .filter((m) => m.wins + m.losses >= 2)
     .sort((a, b) => a.winRate - b.winRate || b.losses - a.losses)[0] ?? null;
+  // Nemesis opponent: same two-decided-games floor, and only call it when
+  // they actually lead the head-to-head (win rate under 50%).
+  const nemesis = opponentBreakdown(entries)
+    .filter((o) => o.wins + o.losses >= 2 && o.winRate < 50)
+    .sort((a, b) => a.winRate - b.winRate || b.losses - a.losses)[0] ?? null;
   return {
     sessions: entries.length, wins, losses, draws,
     winRate: decided ? Math.round(wins / decided * 100) : null,
@@ -224,6 +267,7 @@ export function coachSummary(entries, scores) {
     focusTrend: focus?.trend ?? null,
     improving,
     weakestMap: weakest ? { map: weakest.map, winRate: weakest.winRate, topTag: weakest.topTag } : null,
+    nemesis: nemesis ? { opponent: nemesis.opponent, wins: nemesis.wins, losses: nemesis.losses, winRate: nemesis.winRate, topTag: nemesis.topTag } : null,
   };
 }
 

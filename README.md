@@ -19,7 +19,10 @@ that map keeps exposing — and calls out your weakest map in the coach
 summary once it has at least two decided games. Name the side
 (`attack` / `defense`, also `atk` / `def` and the Chinese equivalents)
 and it adds a per-side breakdown in the same shape, so a team that only
-bleeds on attack can see it at a glance.
+bleeds on attack can see it at a glance. Name the opponent (`vs Falcons`)
+and it adds a per-opponent breakdown too, calling out your nemesis — the
+team that leads the head-to-head over at least two decided games — and
+the weakness they keep punishing.
 
 One line can name several tags (e.g. `comms + rotation`); its mistakes are
 split across them so one bad night cannot inflate every weakness at full
