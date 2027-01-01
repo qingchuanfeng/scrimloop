@@ -90,7 +90,13 @@ const SAMPLE = [
 ].join('\n');
 
 const $ = (id) => document.getElementById(id);
-$('log').value = localStorage.getItem('scrimloop-log') || SAMPLE;
+// Migrate the pre-English-only sample (it mixed in a Chinese line) out of
+// localStorage; a user's own log is never touched. Legacy samples are
+// matched by hash so no Chinese text ships in the English UI.
+const LEGACY_SAMPLE_HASHES = new Set([3488077728, 422482731]);
+const sampleHash = (s) => { let x = 5381; for (const c of s.trim()) x = ((x * 33) ^ c.codePointAt(0)) >>> 0; return x; };
+const storedLog = localStorage.getItem('scrimloop-log');
+$('log').value = (!storedLog || LEGACY_SAMPLE_HASHES.has(sampleHash(storedLog))) ? SAMPLE : storedLog;
 let lastPlan = null;
 
 function render() {
@@ -127,7 +133,7 @@ function render() {
       : ''; })() +
     (flagged.length ? `<p class="warn">Not counted (needs a date + tag):<br>${flagged.map(esc).join('<br>')}</p>` : '') +
     '<h2>Drill plan</h2>' +
-    plan.map((d) => `<div class="day"><h3>${d.date.toLocaleDateString(undefined,
+    plan.map((d) => `<div class="day"><h3>${d.date.toLocaleDateString('en-US',
       { weekday: 'short', month: 'short', day: 'numeric' })}</h3>${
       d.blocks.length ? d.blocks.map((b) =>
         `<div><strong>${TAGS[b.tag].label} — ${b.minutes} min.</strong> ${b.drill}</div>`).join('')

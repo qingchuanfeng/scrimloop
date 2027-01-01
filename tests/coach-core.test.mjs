@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown } from '../coach-core.js';
 
 const LOG = `
@@ -148,4 +149,15 @@ test('map breakdown aggregates record, mistakes, and the map\'s top weakness', (
   // One decided game is noise: no weakest-map call yet.
   const thin = parseLog('2027-01-03 vs A on Bind | aim | L | mistakes 5').entries;
   assert.equal(coachSummary(thin, weaknessScores(thin)).weakestMap, null);
+});
+
+test('English UI forces en-US dates and ships zero Chinese characters', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(html, /toLocaleDateString\('en-US'/);
+  assert.doesNotMatch(html, /toLocaleDateString\(undefined/);
+  assert.equal((html.match(/[\u4e00-\u9fff]/g) || []).length, 0);
+  // Legacy mixed sample in localStorage is migrated by hash.
+  assert.match(html, /LEGACY_SAMPLE_HASHES/);
+  assert.equal(new Date(2027, 0, 1).toLocaleDateString('en-US',
+    { weekday: 'short', month: 'short', day: 'numeric' }), 'Fri, Jan 1');
 });
