@@ -240,6 +240,32 @@ export function opponentBreakdown(entries) {
     (a.winRate ?? 101) - (b.winRate ?? 101) || a.opponent.localeCompare(b.opponent));
 }
 
+// Recent form: last five decided-or-drawn sessions in date order (input
+// order breaks same-day ties) plus the current win/loss streak. A draw
+// breaks a streak; sessions with no result are simply not counted.
+export function formSummary(entries) {
+  const played = entries
+    .map((e, i) => ({ e, i }))
+    .filter(({ e }) => e.result)
+    .sort((a, b) => a.e.date - b.e.date || a.i - b.i)
+    .map(({ e }) => e);
+  const lastFive = played.slice(-5);
+  const count = (r) => lastFive.filter((e) => e.result === r).length;
+  let streakType = null, streakCount = 0;
+  for (let i = played.length - 1; i >= 0; i--) {
+    const r = played[i].result;
+    if (r === 'D') break;
+    if (streakType === null) { streakType = r; streakCount = 1; }
+    else if (r === streakType) streakCount += 1;
+    else break;
+  }
+  return {
+    played: played.length,
+    lastFive: { wins: count('W'), losses: count('L'), draws: count('D'), games: lastFive.length },
+    streakType, streakCount,
+  };
+}
+
 // One-screen coach summary: overall record plus where to focus first.
 // A worsening weakness outranks a merely large but improving one, so the
 // focus pick boosts worsening scores and discounts improving ones.
@@ -268,6 +294,7 @@ export function coachSummary(entries, scores) {
     improving,
     weakestMap: weakest ? { map: weakest.map, winRate: weakest.winRate, topTag: weakest.topTag } : null,
     nemesis: nemesis ? { opponent: nemesis.opponent, wins: nemesis.wins, losses: nemesis.losses, winRate: nemesis.winRate, topTag: nemesis.topTag } : null,
+    form: formSummary(entries),
   };
 }
 

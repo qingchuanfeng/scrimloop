@@ -123,6 +123,8 @@ function render() {
     (summary.improving.length ? ` · improving: ${summary.improving.map((t) => TAGS[t].label).join(', ')}` : '') +
     (summary.weakestMap ? ` · weakest map: <strong>${esc(summary.weakestMap.map)}</strong> (${summary.weakestMap.winRate}% win rate, mostly ${TAGS[summary.weakestMap.topTag].label.toLowerCase()})` : '') +
     (summary.nemesis ? ` · nemesis: <strong>${esc(summary.nemesis.opponent)}</strong> (${summary.nemesis.wins}W–${summary.nemesis.losses}L, mostly ${TAGS[summary.nemesis.topTag].label.toLowerCase()})` : '') +
+    (summary.form.lastFive.games ? ` · form (last ${summary.form.lastFive.games}): ${summary.form.lastFive.wins}W–${summary.form.lastFive.losses}L${summary.form.lastFive.draws ? `–${summary.form.lastFive.draws}D` : ''}` : '') +
+    (summary.form.streakCount >= 2 ? ` · streak: <strong>${summary.form.streakType}${summary.form.streakCount}</strong>` : '') +
     '</div></div>' +
     '<h2>Weakness ranking</h2>' +
     allocation.map((a) => `<div class="weak"><span>${TAGS[a.tag].label}</span>
