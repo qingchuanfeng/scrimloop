@@ -39,11 +39,27 @@ export function parseLine(line) {
   if (/(^|[\s|])(w|win|won)([\s|]|$)/i.test(raw) || raw.includes('胜')) result = 'W';
   if (/(^|[\s|])(l|loss|lost)([\s|]|$)/i.test(raw) || raw.includes('负')) result = 'L';
 
+  // Score line, e.g. "9-13" or "13:9" (our rounds first). Strip the date
+  // first so 2027-01-03 is never misread as a 1-3 score. An explicit
+  // W/L still wins; the score only fills in a missing result.
+  const dateless = raw
+    .replace(/\d{4}-\d{1,2}-\d{1,2}/, ' ')
+    .replace(/\b\d{1,2}\/\d{1,2}\/\d{4}\b/, ' ');
+  let score = null;
+  const sm = dateless.match(/\b(\d{1,2})\s*[-:]\s*(\d{1,2})\b/);
+  if (sm) {
+    const ours = +sm[1], theirs = +sm[2];
+    if (ours <= 30 && theirs <= 30 && (ours || theirs)) {
+      score = { ours, theirs, margin: Math.abs(ours - theirs) };
+      if (!result) result = ours > theirs ? 'W' : ours < theirs ? 'L' : 'D';
+    }
+  }
+
   let mistakes = 1;
   const mm = raw.match(/(?:mistakes?|errors?|失误|错误)\s*[:：]?\s*(\d+)/i) || raw.match(/[x×]\s*(\d+)\s*$/i);
   if (mm) mistakes = Math.max(0, parseInt(mm[1], 10));
 
-  return { raw, date, tag, tags, result, mistakes, usable: Boolean(date && tag) };
+  return { raw, date, tag, tags, result, score, mistakes, usable: Boolean(date && tag) };
 }
 
 export function parseLog(text) {
@@ -84,7 +100,11 @@ export function weaknessScores(entries) {
     const share = e.mistakes / tags.length;
     for (const tag of tags) {
       const cur = byTag.get(tag) || { tag, score: 0, sessions: 0, mistakes: 0, wins: 0, losses: 0, history: [] };
-      cur.score += share * (e.result === 'L' ? 1.5 : 1) * recency;
+      // A blowout loss says more than a nail-biter: +0.02 per round of
+      // margin on top of the 1.5x loss weight, capped at +0.3.
+      const marginBoost = e.result === 'L' && e.score
+        ? Math.min(0.3, e.score.margin * 0.02) : 0;
+      cur.score += share * (e.result === 'L' ? 1.5 + marginBoost : 1) * recency;
       cur.sessions += 1; cur.mistakes += share;
       if (e.result === 'W') cur.wins += 1;
       if (e.result === 'L') cur.losses += 1;
@@ -105,12 +125,13 @@ export function weaknessScores(entries) {
 export function coachSummary(entries, scores) {
   const wins = entries.filter((e) => e.result === 'W').length;
   const losses = entries.filter((e) => e.result === 'L').length;
+  const draws = entries.filter((e) => e.result === 'D').length;
   const decided = wins + losses;
   const focusScore = (s) => s.score * (s.trend === 'worsening' ? 1.25 : s.trend === 'improving' ? 0.75 : 1);
   const focus = scores.length ? [...scores].sort((a, b) => focusScore(b) - focusScore(a))[0] : null;
   const improving = scores.filter((s) => s.trend === 'improving').map((s) => s.tag);
   return {
-    sessions: entries.length, wins, losses,
+    sessions: entries.length, wins, losses, draws,
     winRate: decided ? Math.round(wins / decided * 100) : null,
     focusTag: focus?.tag ?? null,
     focusTrend: focus?.trend ?? null,

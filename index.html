@@ -49,8 +49,8 @@
   Everything runs locally in your browser — no account, no upload.</p>
 
   <p>One session per line, e.g.
-  <code>2027-01-03 vs Falcons | comms | L | mistakes 6</code>
-  (tags: aim, comms, utility, rotation, economy, decisions — the same tags written in Chinese are recognized too; one line can name several tags, e.g. comms + rotation).</p>
+  <code>2027-01-03 vs Falcons | comms | 9-13 | mistakes 6</code>
+  (tags: aim, comms, utility, rotation, economy, decisions — the same tags written in Chinese are recognized too; one line can name several tags, e.g. comms + rotation; a score like 9-13, your rounds first, fills in the win/loss for you).</p>
   <textarea id="log" aria-label="Scrim log"></textarea>
   <div class="row">
     <label>Days <input id="days" type="number" min="1" max="30" value="7"></label>
@@ -65,11 +65,11 @@
 import { parseLog, weaknessScores, buildPlan, planToICS, coachSummary, TAGS } from './coach-core.js';
 
 const SAMPLE = [
-  '2026-12-28 vs Falcons | comms | L | mistakes 6 | late callouts',
+  '2026-12-28 vs Falcons | comms | 9-13 | mistakes 6 | late callouts',
   '2026-12-30 AimLab ranked | aim | W | mistakes 2',
-  '2027-01-02 vs Nova | rotation | L | mistakes 4',
+  '2027-01-02 vs Nova | rotation | 11-13 | mistakes 4',
   '2027-01-02 scrim vs Nova | comms | L | mistakes 3 | quiet mid-round',
-  '2027-01-03 vs Nova | comms + rotation | L | mistakes 8',
+  '2027-01-03 vs Nova | comms + rotation | 5-13 | mistakes 8',
 ].join('\n');
 
 const $ = (id) => document.getElementById(id);
@@ -95,7 +95,7 @@ function render() {
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   out.innerHTML =
     `<div class="day"><h3>Coach summary</h3><div>${summary.sessions} sessions` +
-    (summary.winRate === null ? '' : ` · ${summary.wins}W–${summary.losses}L (${summary.winRate}% win rate)`) +
+    (summary.winRate === null ? '' : ` · ${summary.wins}W–${summary.losses}L${summary.draws ? `–${summary.draws}D` : ''} (${summary.winRate}% win rate)`) +
     ` · focus first: <strong>${TAGS[summary.focusTag].label}</strong> (${summary.focusTrend})` +
     (summary.improving.length ? ` · improving: ${summary.improving.map((t) => TAGS[t].label).join(', ')}` : '') +
     '</div></div>' +
