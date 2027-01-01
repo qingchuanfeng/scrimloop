@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown } from '../coach-core.js';
+import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, formSummary } from '../coach-core.js';
 
 const LOG = `
 2026-12-28 vs Falcons | comms | L | mistakes 6 | late callouts
@@ -219,4 +219,45 @@ test('opponent breakdown aggregates record and names the nemesis', () => {
     '2027-01-04 vs A | aim | L | mistakes 3',
   ].join('\n')).entries;
   assert.equal(coachSummary(ahead, weaknessScores(ahead)).nemesis, null);
+});
+
+test('recent form counts the last five results and the current streak', () => {
+  const { entries } = parseLog([
+    '2026-12-20 vs A | aim | W | mistakes 1',
+    '2026-12-21 vs B | aim | W | mistakes 1',
+    '2026-12-28 vs Falcons on Ascent | comms | attack | 9-13 | mistakes 6',
+    '2026-12-30 AimLab ranked | aim | W | mistakes 2',
+    '2027-01-02 vs Nova on Lotus | rotation | defense | 11-13 | mistakes 4',
+    '2027-01-02 scrim vs Nova on Ascent | comms | L | mistakes 3',
+    '2027-01-03 vs Nova on Ascent | comms + rotation | attack | 5-13 | mistakes 8',
+  ].join('\n'));
+  const form = formSummary(entries);
+  assert.equal(form.played, 7);
+  // Last five: L W L L L — the two early wins fall out of the window.
+  assert.deepEqual(form.lastFive, { wins: 1, losses: 4, draws: 0, games: 5 });
+  assert.equal(form.streakType, 'L');
+  assert.equal(form.streakCount, 3);
+  assert.deepEqual(coachSummary(entries, weaknessScores(entries)).form, form);
+});
+
+test('a draw breaks the streak; result-less lines are not counted', () => {
+  const { entries } = parseLog([
+    '2027-01-01 vs A | aim | W | mistakes 1',
+    '2027-01-02 vs B | aim | W | mistakes 1',
+    '2027-01-03 vs C | aim | 12-12 | mistakes 2',
+    '2027-01-04 vs D | aim | mistakes 2',
+  ].join('\n'));
+  const form = formSummary(entries);
+  assert.equal(form.played, 3);
+  assert.deepEqual(form.lastFive, { wins: 2, losses: 0, draws: 1, games: 3 });
+  assert.equal(form.streakType, null);
+  assert.equal(form.streakCount, 0);
+  // Out-of-order lines are sorted by date before streaks are read.
+  const shuffled = parseLog([
+    '2027-01-03 vs C | aim | L | mistakes 2',
+    '2027-01-01 vs A | aim | W | mistakes 1',
+    '2027-01-02 vs B | aim | L | mistakes 2',
+  ].join('\n')).entries;
+  assert.equal(formSummary(shuffled).streakCount, 2);
+  assert.equal(formSummary([]).lastFive.games, 0);
 });
