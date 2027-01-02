@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, agentBreakdown, formSummary, closeGameSplit, sameDaySplit } from '../coach-core.js';
+import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, agentBreakdown, formSummary, closeGameSplit, sameDaySplit, restSplit } from '../coach-core.js';
 
 const LOG = `
 2026-12-28 vs Falcons | comms | L | mistakes 6 | late callouts
@@ -351,4 +351,46 @@ test('same-day split separates openers from later games and flags fatigue', () =
     '2027-01-02 vs D | aim | W | mistakes 2',
   ].join('\n')).entries;
   assert.equal(coachSummary(fresh, weaknessScores(fresh)).fatigue, null);
+});
+
+test('rest-day split separates rusty returns from back-to-back openers', () => {
+  const { entries } = parseLog([
+    '2027-01-01 vs A | aim | W | mistakes 1',
+    '2027-01-02 vs B | aim | W | mistakes 2',
+    '2027-01-03 vs C | aim | W | mistakes 1',
+    '2027-01-03 vs D | comms | L | mistakes 9',
+    '2027-01-06 vs E | comms | L | mistakes 7',
+    '2027-01-09 vs F | comms | L | mistakes 6',
+  ].join('\n'));
+  const split = restSplit(entries);
+  // First day on record has no gap; the same-day second game is excluded;
+  // Jan 6 (3 days after Jan 3) and Jan 9 (3 days after Jan 6) are returns.
+  assert.deepEqual(split.backToBack,
+    { games: 2, wins: 2, losses: 0, draws: 0, winRate: 100, avgMistakes: 1.5 });
+  assert.deepEqual(split.afterBreak,
+    { games: 2, wins: 0, losses: 2, draws: 0, winRate: 0, avgMistakes: 6.5 });
+  assert.equal(split.longestBreak, 2);
+  const summary = coachSummary(entries, weaknessScores(entries));
+  assert.deepEqual(summary.rest, split);
+  assert.deepEqual(summary.rust, { afterBreakWinRate: 0, backToBackWinRate: 100 });
+  // One rusty return is noise; returning sharp is not rust.
+  const thin = parseLog([
+    '2027-01-01 vs A | aim | W | mistakes 1',
+    '2027-01-02 vs B | aim | W | mistakes 1',
+    '2027-01-05 vs C | aim | L | mistakes 6',
+  ].join('\n')).entries;
+  assert.equal(coachSummary(thin, weaknessScores(thin)).rust, null);
+  assert.equal(restSplit(thin).afterBreak.games, 1);
+  const sharp = parseLog([
+    '2027-01-01 vs A | aim | L | mistakes 4',
+    '2027-01-02 vs B | aim | L | mistakes 4',
+    '2027-01-03 vs C | aim | W | mistakes 2',
+    '2027-01-06 vs D | aim | W | mistakes 1',
+    '2027-01-09 vs E | aim | W | mistakes 1',
+  ].join('\n')).entries;
+  assert.equal(coachSummary(sharp, weaknessScores(sharp)).rust, null);
+  // A single day on record classifies nothing.
+  const oneDay = parseLog('2027-01-01 vs A | aim | W | mistakes 1').entries;
+  assert.equal(restSplit(oneDay).afterBreak.games, 0);
+  assert.equal(restSplit(oneDay).backToBack.winRate, null);
 });
