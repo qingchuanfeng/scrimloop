@@ -344,6 +344,46 @@ export function sameDaySplit(entries) {
   return { opener: finish(opener), later: finish(later), multiGameDays };
 }
 
+// Rest-day split: each playing day's first session, classified by how
+// long since the previous playing day — back-to-back (played yesterday)
+// vs after a break (two or more days away). Later same-day sessions are
+// excluded (the same-day split covers them) and the first day on record
+// has no gap to measure. A team that craters after breaks is rusty, not
+// tired: it wants a warm-up block before scrims, not fewer rest days.
+export function restSplit(entries) {
+  const bucket = () => ({ games: 0, wins: 0, losses: 0, draws: 0, mistakes: 0 });
+  const afterBreak = bucket(), backToBack = bucket();
+  const openers = [];
+  const seenDays = new Set();
+  entries
+    .map((e, i) => ({ e, i }))
+    .sort((a, b) => a.e.date - b.e.date || a.i - b.i)
+    .forEach(({ e }) => {
+      const key = `${e.date.getFullYear()}-${e.date.getMonth()}-${e.date.getDate()}`;
+      if (seenDays.has(key)) return;
+      seenDays.add(key);
+      openers.push(e);
+    });
+  let longestBreak = 0;
+  for (let i = 1; i < openers.length; i++) {
+    const gap = Math.round((openers[i].date - openers[i - 1].date) / 86400000);
+    longestBreak = Math.max(longestBreak, gap - 1);
+    const b = gap >= 2 ? afterBreak : backToBack;
+    const e = openers[i];
+    b.games += 1; b.mistakes += e.mistakes;
+    if (e.result === 'W') b.wins += 1;
+    if (e.result === 'L') b.losses += 1;
+    if (e.result === 'D') b.draws += 1;
+  }
+  const finish = ({ mistakes, ...rest }) => {
+    const decided = rest.wins + rest.losses;
+    return { ...rest,
+      winRate: decided ? Math.round(rest.wins / decided * 100) : null,
+      avgMistakes: rest.games ? Math.round(mistakes / rest.games * 10) / 10 : null };
+  };
+  return { afterBreak: finish(afterBreak), backToBack: finish(backToBack), longestBreak };
+}
+
 // Recent form: last five decided-or-drawn sessions in date order (input
 // order breaks same-day ties) plus the current win/loss streak. A draw
 // breaks a streak; sessions with no result are simply not counted.
@@ -406,6 +446,18 @@ export function coachSummary(entries, scores) {
     form: formSummary(entries),
     closeGames: closeGameSplit(entries),
     sameDay: sameDaySplit(entries),
+    rest: restSplit(entries),
+    // Rust callout mirrors fatigue: two decided openers in each bucket
+    // and a real drop (25+ points) after breaks, so one rusty return
+    // never triggers it.
+    rust: (() => {
+      const { afterBreak, backToBack } = restSplit(entries);
+      const ok = afterBreak.wins + afterBreak.losses >= 2 &&
+        backToBack.wins + backToBack.losses >= 2;
+      return ok && afterBreak.winRate <= backToBack.winRate - 25
+        ? { afterBreakWinRate: afterBreak.winRate, backToBackWinRate: backToBack.winRate }
+        : null;
+    })(),
     // Fatigue callout needs two decided games in each bucket and a real
     // drop (25+ points), so one bad second game never triggers it.
     fatigue: (() => {

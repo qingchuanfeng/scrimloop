@@ -37,7 +37,10 @@ session of the day vs every later one — and the coach summary flags
 same-day fatigue when later games drop at least 25 win-rate points
 below openers (two decided games in each bucket, so one bad second
 game never triggers it): a fatigue problem wants shorter blocks and
-breaks, not more drills.
+breaks, not more drills. Each day's opener also gets a rest-day split —
+back-to-back days vs returning after two or more days away — and the
+summary flags rust after breaks on the same terms: a rust problem
+wants a warm-up block before scrims, not fewer rest days.
 
 One line can name several tags (e.g. `comms + rotation`); its mistakes are
 split across them so one bad night cannot inflate every weakness at full

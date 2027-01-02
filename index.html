@@ -67,7 +67,7 @@
 
   <p>One session per line, e.g.
   <code>2027-01-03 vs Falcons on Ascent | comms | 9-13 | mistakes 6</code>
-  (tags: aim, comms, utility, rotation, economy, decisions — the same tags written in Chinese are recognized too; one line can name several tags, e.g. comms + rotation; a score like 9-13, your rounds first, fills in the win/loss for you; name the map — on Ascent, or map: X for any map — the side — attack or defense — the opponent — vs Falcons — and your agent — as Sova, or agent: X for any pick — to get per-map, per-side, per-opponent, and per-agent breakdowns; scored games also get a close-game split, decided by two rounds or fewer vs the rest; playing several sessions in one day also gets a same-day split, first session vs later ones, so fatigue shows up as a pattern).</p>
+  (tags: aim, comms, utility, rotation, economy, decisions — the same tags written in Chinese are recognized too; one line can name several tags, e.g. comms + rotation; a score like 9-13, your rounds first, fills in the win/loss for you; name the map — on Ascent, or map: X for any map — the side — attack or defense — the opponent — vs Falcons — and your agent — as Sova, or agent: X for any pick — to get per-map, per-side, per-opponent, and per-agent breakdowns; scored games also get a close-game split, decided by two rounds or fewer vs the rest; playing several sessions in one day also gets a same-day split, first session vs later ones, so fatigue shows up as a pattern; and each day's opener is split by rest — back-to-back days vs after a break — so rust after time away shows up too).</p>
   <textarea id="log" aria-label="Scrim log"></textarea>
   <div class="row">
     <label>Days <input id="days" type="number" min="1" max="30" value="7"></label>
@@ -79,7 +79,7 @@
   <div id="out"></div>
 </main>
 <script type="module">
-import { parseLog, weaknessScores, buildPlan, planToICS, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, agentBreakdown, closeGameSplit, sameDaySplit, TAGS } from './coach-core.js';
+import { parseLog, weaknessScores, buildPlan, planToICS, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, agentBreakdown, closeGameSplit, sameDaySplit, restSplit, TAGS } from './coach-core.js';
 
 const SAMPLE = [
   '2026-12-28 vs Falcons on Ascent | comms | attack | as Sova | 9-13 | mistakes 6 | late callouts',
@@ -128,6 +128,7 @@ function render() {
     (summary.form.streakCount >= 2 ? ` · streak: <strong>${summary.form.streakType}${summary.form.streakCount}</strong>` : '') +
     (summary.closeGames.close.games ? ` · close games (\u22642 rounds): ${summary.closeGames.close.wins}W–${summary.closeGames.close.losses}L${summary.closeGames.close.draws ? `–${summary.closeGames.close.draws}D` : ''}` : '') +
     (summary.fatigue ? ` · <strong>same-day fatigue</strong>: openers ${summary.fatigue.openerWinRate}% vs later games ${summary.fatigue.laterWinRate}%` : '') +
+    (summary.rust ? ` · <strong>rust after breaks</strong>: ${summary.rust.afterBreakWinRate}% after time away vs ${summary.rust.backToBackWinRate}% back-to-back` : '') +
     '</div></div>' +
     '<h2>Weakness ranking</h2>' +
     allocation.map((a) => `<div class="weak"><span>${TAGS[a.tag].label}</span>
@@ -157,6 +158,10 @@ function render() {
       `<div class="weak"><span>${label}</span><span>${b.games} games · ${b.wins}W–${b.losses}L${b.draws ? `–${b.draws}D` : ''}${b.winRate === null ? '' : ` (${b.winRate}%)`}</span><span>${b.avgMistakes} mistakes/game</span></div>` : '';
       return sd.later.games ?
       '<h2>Same-day split</h2>' + row('First session of the day', sd.opener) + row('Later same day', sd.later) : ''; })() +
+    (() => { const rs = restSplit(entries); const row = (label, b) => b.games ?
+      `<div class="weak"><span>${label}</span><span>${b.games} games · ${b.wins}W–${b.losses}L${b.draws ? `–${b.draws}D` : ''}${b.winRate === null ? '' : ` (${b.winRate}%)`}</span><span>${b.avgMistakes} mistakes/game</span></div>` : '';
+      return (rs.afterBreak.games || rs.backToBack.games) ?
+      '<h2>Rest-day split</h2>' + row('After a break (2+ days away)', rs.afterBreak) + row('Back-to-back days', rs.backToBack) : ''; })() +
     (flagged.length ? `<p class="warn">Not counted (needs a date + tag):<br>${flagged.map(esc).join('<br>')}</p>` : '') +
     '<h2>Drill plan</h2>' +
     plan.map((d) => `<div class="day"><h3>${d.date.toLocaleDateString('en-US',
