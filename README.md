@@ -1,8 +1,14 @@
 # ScrimLoop
 
-Turn messy scrim / match notes into a day-by-day esports drill plan.
+Find the weakness costing you rounds, then train it day by day.
 
-Paste one session per line — date, focus tag, result, mistake count:
+Paste your scrim notes and ScrimLoop ranks your recurring weaknesses,
+splits the practice time you actually have into focused drill blocks,
+and shows the pattern behind the losses by map, side, opponent, agent,
+and format. Everything runs locally in your browser: no account, no
+upload, and lines it cannot read are flagged, never silently dropped.
+
+One session per line: date, focus tag, result, mistake count.
 
 ```
 2027-01-03 vs Falcons on Ascent | comms | attack | as Sova | 9-13 | mistakes 6 | late callouts

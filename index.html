@@ -3,80 +3,211 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ScrimLoop — turn scrim notes into a drill plan</title>
+<title>ScrimLoop — find the weakness costing you rounds</title>
+<meta name="description" content="Paste your scrim notes and get a drill plan sized to the practice time you actually have. Runs locally in your browser. No account, no upload.">
 <style>
+  /* Landing system: spacing only from 0/2/4/8/12/16/24/32/40/48/64/80/96,
+     type snapped to 12/14/16/18/20/24/30/36/48/60, motion only on
+     transform and opacity with cubic-bezier(0.22,1,0.36,1). */
   :root{--bg:#f5f5f7;--panel:#fff;--text:#1d1d1f;--muted:#6e6e73;--tint:#0071e3;
-    --red:#ff3b30;--orange:#ff9500;--green:#34c759;--line:rgba(60,60,67,.14);
-    --fill:rgba(120,120,128,.12);--radius:20px;
+    --orange:#ff9500;--line:rgba(60,60,67,.14);--fill:rgba(120,120,128,.12);
+    --radius:20px;
     --font:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","Helvetica Neue",Arial,sans-serif;
     --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-    --ease:cubic-bezier(.28,.11,.32,1)}
+    --ease:cubic-bezier(0.22,1,0.36,1)}
   @media(prefers-color-scheme:dark){:root{--bg:#000;--panel:#1c1c1e;--text:#f5f5f7;
     --muted:#a1a1a6;--tint:#2997ff;--line:rgba(84,84,88,.45);--fill:rgba(120,120,128,.24)}}
   *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
   body{margin:0;color:var(--text);background:var(--bg);font-family:var(--font);
+    font-size:16px;line-height:24px;
     -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
-  button{appearance:none;border:0;background:var(--fill);color:var(--tint);
-    padding:11px 20px;border-radius:980px;cursor:pointer;font:inherit;font-size:15px;
-    font-weight:600;min-height:44px;transition:opacity .2s var(--ease),transform .2s var(--ease)}
-  button:hover{opacity:.85} button:active{transform:scale(.97);opacity:.75}
-  button:disabled{opacity:.4;cursor:default;transform:none}
-  button.primary{background:var(--tint);color:#fff}
-  button.ghost{background:var(--fill);color:var(--tint)}
-  textarea{width:100%;resize:vertical;line-height:1.55;background:var(--bg);
-    border:0;color:var(--text);border-radius:14px;padding:14px 16px;font-size:15px;
-    font-family:var(--mono);outline:none}
-  textarea:focus{box-shadow:0 0 0 4px rgba(0,113,227,.25)}
-  @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+  p,li,summary{ text-wrap:pretty }
+  h1,h2,h3{ text-wrap:balance }
+  ::selection{background:var(--tint);color:#fff}
 
-  main{max-width:860px;margin:0 auto;padding:64px 24px 72px}
-  h1{font-size:clamp(40px,6vw,60px);margin:0 0 12px;font-weight:700;letter-spacing:-.022em}
-  h2{font-size:22px;font-weight:700;letter-spacing:-.015em;margin:36px 0 14px}
-  .sub{color:var(--muted);margin:0 0 28px;font-size:19px;line-height:1.5;letter-spacing:-.01em}
-  main>p{line-height:1.6;font-size:15px;color:var(--muted)}
-  code{color:var(--tint);font-family:var(--mono);font-size:13px}
-  textarea{min-height:150px;background:var(--panel);box-shadow:0 4px 24px rgba(0,0,0,.05)}
-  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:16px 0}
-  label{font-size:13px;color:var(--muted);display:grid;gap:6px;font-weight:600}
-  input{background:var(--panel);color:var(--text);border:0;border-radius:12px;
-    padding:11px 14px;width:96px;font:inherit;font-size:15px;min-height:44px;outline:none}
-  input:focus{box-shadow:0 0 0 4px rgba(0,113,227,.25)}
-  #go{background:var(--tint);color:#fff}
+  .skip{position:absolute;left:16px;top:-64px;background:var(--tint);color:#fff;
+    padding:8px 16px;border-radius:980px;font-size:14px;line-height:20px;font-weight:600;
+    text-decoration:none;transition:transform .3s var(--ease),opacity .3s var(--ease)}
+  .skip:focus-visible{top:16px;outline:3px solid var(--tint);outline-offset:2px}
+
+  main{max-width:860px;margin:0 auto;padding:64px 24px 80px}
+  @keyframes rise{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
+  .hero,.planner{animation:rise .6s var(--ease) both}
+  .planner{animation-delay:.08s}
+  #out>*{animation:rise .5s var(--ease) both}
+
+  .eyebrow{margin:0 0 12px;color:var(--tint);font-size:14px;line-height:20px;
+    font-weight:600;letter-spacing:.02em}
+  h1{max-width:680px;margin:0 0 16px;font-size:48px;line-height:48px;
+    font-weight:600;letter-spacing:-.022em}
+  @media(min-width:768px){h1{font-size:60px;line-height:60px}}
+  .sub{max-width:680px;color:var(--muted);margin:0 0 24px;
+    font-size:20px;line-height:28px;letter-spacing:-.01em}
+  .hero-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:0 0 12px}
+  .proof{margin:0 0 40px;color:var(--muted);font-size:14px;line-height:20px}
+
+  .cta{display:inline-flex;align-items:center;justify-content:center;
+    background:var(--tint);color:#fff;text-decoration:none;
+    padding:12px 24px;border-radius:980px;min-height:48px;
+    font-size:16px;line-height:24px;font-weight:600;
+    transition:transform .3s var(--ease),opacity .3s var(--ease)}
+  .cta:hover{opacity:.88;transform:translateY(-2px)}
+  .cta:active{transform:scale(.98);opacity:.8}
+  .cta:focus-visible,button:focus-visible,summary:focus-visible{
+    outline:3px solid var(--tint);outline-offset:2px}
+
+  .planner{background:var(--panel);border-radius:var(--radius);
+    padding:24px;margin:0 0 8px;box-shadow:0 4px 24px rgba(0,0,0,.05)}
+  @media(min-width:768px){.planner{padding:32px}}
+  .planner h2{margin-top:0}
+  h2{font-size:24px;line-height:32px;font-weight:600;letter-spacing:-.015em;margin:40px 0 12px}
+  .hint{margin:0 0 16px;color:var(--muted);font-size:14px;line-height:20px}
+  code{color:var(--tint);font-family:var(--mono);font-size:12px;line-height:16px;
+    overflow-wrap:anywhere}
+  details{margin:0 0 16px}
+  summary{cursor:pointer;color:var(--tint);font-size:14px;line-height:20px;font-weight:600;
+    padding:8px 0;border-radius:8px;
+    transition:transform .3s var(--ease),opacity .3s var(--ease)}
+  summary:hover{opacity:.8}
+  summary:active{transform:scale(.98)}
+  details p{margin:8px 0 0;color:var(--muted);font-size:14px;line-height:20px}
+
+  textarea{width:100%;min-height:160px;resize:vertical;background:var(--bg);
+    border:0;color:var(--text);border-radius:16px;padding:16px;
+    font-size:14px;line-height:20px;font-family:var(--mono)}
+  textarea:focus-visible,input:focus-visible{outline:3px solid var(--tint);outline-offset:2px}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:end;margin:16px 0 0}
+  label{font-size:12px;line-height:16px;color:var(--muted);display:grid;gap:8px;font-weight:600}
+  input{background:var(--bg);color:var(--text);border:0;border-radius:12px;
+    padding:12px 16px;width:112px;font:inherit;font-size:16px;line-height:24px;min-height:48px}
+  button{appearance:none;border:0;background:var(--fill);color:var(--tint);
+    padding:12px 24px;border-radius:980px;cursor:pointer;font:inherit;
+    font-size:16px;line-height:24px;font-weight:600;min-height:48px;
+    transition:transform .3s var(--ease),opacity .3s var(--ease)}
+  button:hover{opacity:.85;transform:translateY(-2px)}
+  button:active{transform:scale(.98);opacity:.78}
+  button:disabled{opacity:.4;cursor:default;transform:none}
+  button:disabled:hover{opacity:.4;transform:none}
+  #go{background:var(--tint);color:#fff;padding:12px 32px}
   button.ghost{background:var(--fill);color:var(--tint)}
+
   .bar{height:8px;background:var(--fill);border-radius:980px;overflow:hidden}
   .bar i{display:block;height:100%;background:var(--tint);border-radius:980px}
-  .weak{display:grid;grid-template-columns:110px 1fr 270px;gap:14px;align-items:center;
-    margin:0;padding:13px 18px;font-size:14px;background:var(--panel)}
+  .weak{display:grid;grid-template-columns:112px 1fr 288px;gap:16px;align-items:center;
+    margin:0;padding:12px 16px;font-size:14px;line-height:20px;background:var(--panel)}
   .weak:first-of-type{border-radius:16px 16px 0 0}
   .weak:last-of-type{border-radius:0 0 16px 16px}
-  .weak+.weak{border-top:.5px solid var(--line)}
-  @media(max-width:640px){.weak{grid-template-columns:1fr;gap:6px}}
-  .day{background:var(--panel);border-radius:16px;padding:18px 20px;margin:12px 0;
-    line-height:1.6;box-shadow:0 4px 24px rgba(0,0,0,.05)}
-  .day h3{margin:0 0 6px;font-size:17px;font-weight:700;letter-spacing:-.01em}
-  .warn{background:rgba(255,149,0,.1);color:var(--text);border-radius:16px;
-    padding:16px 18px;line-height:1.6}
+  .weak+.weak{border-top:1px solid var(--line)}
+  @media(max-width:640px){
+    main{padding:48px 16px 64px}
+    .weak{grid-template-columns:1fr;gap:8px}
+    .row button{flex:1 1 auto}
+    #go{flex-basis:100%}
+  }
+  .day{background:var(--panel);border-radius:16px;padding:16px 24px;margin:12px 0;
+    font-size:16px;line-height:24px;box-shadow:0 4px 24px rgba(0,0,0,.05)}
+  .day h3{margin:0 0 8px;font-size:18px;line-height:28px;font-weight:600;letter-spacing:-.01em}
+  .warn{background:rgba(255,149,0,.12);color:var(--text);border-radius:16px;
+    padding:16px 24px;margin:16px 0;font-size:14px;line-height:20px}
+
+  .benefits{display:grid;gap:12px;margin:0;padding:0;list-style:none}
+  @media(min-width:768px){.benefits{grid-template-columns:repeat(3,1fr)}}
+  .benefits li{background:var(--panel);border-radius:var(--radius);padding:24px;
+    color:var(--muted);font-size:14px;line-height:20px;
+    box-shadow:0 4px 24px rgba(0,0,0,.05)}
+  .benefits strong{display:block;margin:0 0 8px;color:var(--text);
+    font-size:16px;line-height:24px;font-weight:600}
+  .steps{margin:0;padding:0 0 0 24px;color:var(--muted);
+    font-size:16px;line-height:24px}
+  .steps li{margin:0 0 8px}
+  .steps strong{color:var(--text);font-weight:600}
+  footer{margin:48px 0 0;color:var(--muted);font-size:12px;line-height:16px}
+
+  @media(prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{animation:none!important;transition:none!important}
+    .cta:hover,button:hover{transform:none}
+  }
 </style>
 </head>
 <body>
+<a class="skip" href="#planner">Skip to the planner</a>
 <main>
-  <h1>ScrimLoop</h1>
-  <p class="sub">Paste messy scrim / match notes. ScrimLoop finds your recurring
-  weaknesses and builds a day-by-day drill plan that fits your practice budget.
-  Everything runs locally in your browser — no account, no upload.</p>
+  <section class="hero">
+    <p class="eyebrow">ScrimLoop</p>
+    <h1>Find the weakness costing you rounds.</h1>
+    <p class="sub">Paste your scrim notes and get a drill plan sized to the
+    practice time you actually have. See what to fix first, then train it
+    day by day instead of guessing.</p>
+    <div class="hero-actions">
+      <a class="cta" href="#planner">Build my drill plan</a>
+    </div>
+    <p class="proof">Runs locally in your browser. No account, no upload,
+    and lines ScrimLoop cannot read are flagged, never silently dropped.</p>
+  </section>
 
-  <p>One session per line, e.g.
-  <code>2027-01-03 vs Falcons on Ascent | comms | 9-13 | mistakes 6</code>
-  (tags: aim, comms, utility, rotation, economy, decisions — the same tags written in Chinese are recognized too; one line can name several tags, e.g. comms + rotation; a score like 9-13, your rounds first, fills in the win/loss for you; name the map — on Ascent, or map: X for any map — the side — attack or defense — the opponent — vs Falcons — and your agent — as Sova, or agent: X for any pick — to get per-map, per-side, per-opponent, and per-agent breakdowns; scored games also get a close-game split, decided by two rounds or fewer vs the rest; playing several sessions in one day also gets a same-day split, first session vs later ones, so fatigue shows up as a pattern; and each day's opener is split by rest — back-to-back days vs after a break — so rust after time away shows up too; label the stakes — official / tournament, scrim, or ranked — to get a per-format breakdown, so a team that wins scrims but loses officials can see the pressure drop).</p>
-  <textarea id="log" aria-label="Scrim log"></textarea>
-  <div class="row">
-    <label>Days <input id="days" type="number" min="1" max="30" value="7"></label>
-    <label>Minutes / day <input id="mpd" type="number" min="10" step="5" value="60"></label>
-    <button id="go">Build my drill plan</button>
-    <button id="ics" class="ghost" disabled>Download calendar (.ics)</button>
-    <button id="copy" class="ghost" disabled>Copy plan</button>
-  </div>
-  <div id="out"></div>
+  <section class="planner" id="planner" aria-label="Drill planner">
+    <h2>Your notes in. Your plan out.</h2>
+    <p class="hint">One session per line, for example
+    <code>2027-01-03 vs Falcons on Ascent | comms | 9-13 | mistakes 6</code></p>
+    <details>
+      <summary>What ScrimLoop can read from each line</summary>
+      <p>Tags: aim, comms, utility, rotation, economy, decisions. The same
+      tags written in Chinese are recognized too, and one line can name
+      several tags, for example comms + rotation. A score like 9-13, your
+      rounds first, fills in the win or loss for you. Name the map (on
+      Ascent, or map: X for any map), the side (attack or defense), the
+      opponent (vs Falcons), and your agent (as Sova, or agent: X for any
+      pick) to get a breakdown for each. Scored games also get a close game
+      split, decided by two rounds or fewer against the rest. Several
+      sessions in one day get a same day split, first session against later
+      ones, so fatigue shows up as a pattern. Each day's opener is split by
+      rest, back to back days against after a break, so rust after time
+      away shows up too. Label the stakes, official or tournament, scrim,
+      or ranked, to see the pressure drop when a team wins scrims but loses
+      officials.</p>
+    </details>
+    <textarea id="log" aria-label="Scrim log"></textarea>
+    <div class="row">
+      <label>Days <input id="days" type="number" min="1" max="30" value="7"></label>
+      <label>Minutes / day <input id="mpd" type="number" min="10" step="5" value="60"></label>
+      <button id="go">Build my drill plan</button>
+      <button id="ics" class="ghost" disabled>Download calendar (.ics)</button>
+      <button id="copy" class="ghost" disabled>Copy plan</button>
+    </div>
+  </section>
+  <div id="out" aria-live="polite"></div>
+
+  <section aria-label="Why ScrimLoop">
+    <h2>Practice the thing that is actually losing rounds</h2>
+    <ul class="benefits">
+      <li><strong>Know what to fix first</strong>
+        Recurring weaknesses are ranked by mistakes, losses, and recency,
+        with worsening trends pushed ahead of big but improving ones.</li>
+      <li><strong>Fit practice to your budget</strong>
+        Your minutes are split into focused blocks across the days you
+        choose, then exported to your calendar in one tap.</li>
+      <li><strong>Spot the pattern behind the losses</strong>
+        Breakdowns by map, side, opponent, agent, and format show whether
+        the problem is pressure, fatigue, rust, or one bad matchup.</li>
+    </ul>
+  </section>
+
+  <section aria-label="How it works">
+    <h2>How it works</h2>
+    <ol class="steps">
+      <li><strong>Paste your notes.</strong> One session per line, in the
+        shorthand you already write.</li>
+      <li><strong>Set your budget.</strong> Pick the days and the minutes
+        per day you can really give.</li>
+      <li><strong>Train the plan.</strong> Follow the daily blocks, or
+        download them as a calendar file.</li>
+    </ol>
+  </section>
+
+  <footer>ScrimLoop runs entirely on this page. Your notes stay in your
+  browser.</footer>
 </main>
 <script type="module">
 import { parseLog, weaknessScores, buildPlan, planToICS, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, agentBreakdown, formatBreakdown, closeGameSplit, sameDaySplit, restSplit, TAGS } from './coach-core.js';
@@ -184,7 +315,8 @@ $('ics').addEventListener('click', () => {
   a.download = 'scrimloop-plan.ics'; a.click(); URL.revokeObjectURL(a.href);
 });
 $('copy').addEventListener('click', async () => {
-  const text = lastPlan.map((d) => `${d.date.toDateString()}: ` +
+  const text = lastPlan.map((d) => `${d.date.toLocaleDateString('en-US',
+    { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}: ` +
     d.blocks.map((b) => `${TAGS[b.tag].label} ${b.minutes}m`).join(', ')).join('\n');
   await navigator.clipboard.writeText(text);
   $('copy').textContent = 'Copied';
