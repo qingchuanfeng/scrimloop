@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, agentBreakdown, formSummary, closeGameSplit, sameDaySplit, restSplit } from '../coach-core.js';
+import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, agentBreakdown, formatBreakdown, formSummary, closeGameSplit, sameDaySplit, restSplit } from '../coach-core.js';
 
 const LOG = `
 2026-12-28 vs Falcons | comms | L | mistakes 6 | late callouts
@@ -393,4 +393,42 @@ test('rest-day split separates rusty returns from back-to-back openers', () => {
   const oneDay = parseLog('2027-01-01 vs A | aim | W | mistakes 1').entries;
   assert.equal(restSplit(oneDay).afterBreak.games, 0);
   assert.equal(restSplit(oneDay).backToBack.winRate, null);
+});
+
+test('format breakdown separates officials from scrims and flags pressure', () => {
+  const { entries } = parseLog([
+    '2027-01-01 scrim vs A | comms | W | mistakes 2',
+    '2027-01-02 scrim vs B | aim | W | mistakes 1',
+    '2027-01-03 official vs C | comms | L | mistakes 7',
+    '2027-01-04 tournament vs D | comms + rotation | L | mistakes 8',
+    '2027-01-05 ranked | aim | W | mistakes 2',
+    '2027-01-06 vs E | aim | L | mistakes 3',
+    '2027-01-07 训练赛 沟通 | 胜 | 失误 2',
+  ].join('\n'));
+  assert.deepEqual(entries.map((e) => e.format),
+    ['scrim', 'scrim', 'official', 'official', 'ranked', null, 'scrim']);
+  const rows = formatBreakdown(entries);
+  assert.deepEqual(rows.map((r) => r.format), ['official', 'scrim', 'ranked']);
+  const official = rows[0];
+  assert.deepEqual(
+    { s: official.sessions, w: official.wins, l: official.losses, wr: official.winRate, avg: official.avgMistakes, top: official.topTag },
+    { s: 2, w: 0, l: 2, wr: 0, avg: 7.5, top: 'comms' });
+  const summary = coachSummary(entries, weaknessScores(entries));
+  assert.deepEqual(summary.formats, rows);
+  assert.deepEqual(summary.pressure,
+    { officialWinRate: 0, scrimWinRate: 100, topTag: 'comms' });
+  // One official loss is noise; officials holding up is not pressure.
+  const thin = parseLog([
+    '2027-01-01 scrim vs A | aim | W | mistakes 1',
+    '2027-01-02 scrim vs B | aim | W | mistakes 1',
+    '2027-01-03 official vs C | aim | L | mistakes 6',
+  ].join('\n')).entries;
+  assert.equal(coachSummary(thin, weaknessScores(thin)).pressure, null);
+  const clutch = parseLog([
+    '2027-01-01 scrim vs A | aim | L | mistakes 4',
+    '2027-01-02 scrim vs B | aim | L | mistakes 4',
+    '2027-01-03 official vs C | aim | W | mistakes 1',
+    '2027-01-04 official vs D | aim | W | mistakes 1',
+  ].join('\n')).entries;
+  assert.equal(coachSummary(clutch, weaknessScores(clutch)).pressure, null);
 });

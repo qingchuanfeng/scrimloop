@@ -40,7 +40,14 @@ game never triggers it): a fatigue problem wants shorter blocks and
 breaks, not more drills. Each day's opener also gets a rest-day split —
 back-to-back days vs returning after two or more days away — and the
 summary flags rust after breaks on the same terms: a rust problem
-wants a warm-up block before scrims, not fewer rest days.
+wants a warm-up block before scrims, not fewer rest days. Label the
+stakes — `official` / `tournament`, `scrim`, or `ranked` (Chinese
+equivalents accepted) — and it adds a per-format breakdown; when
+officials run at least 25 win-rate points below scrims (two decided
+games each), the summary flags a pressure drop and names the weakness
+that shows up when it counts: that wants stakes reps and routines,
+not more mechanics drills. Unlabelled sessions stay out of the
+comparison instead of being guessed into a format.
 
 One line can name several tags (e.g. `comms + rotation`); its mistakes are
 split across them so one bad night cannot inflate every weakness at full
