@@ -43,6 +43,25 @@ function parseOpponent(raw) {
   return name[0].toUpperCase() + name.slice(1);
 }
 
+// Agent/character played: "as Sova" (known names only, so "as usual"
+// never fires) or an explicit "agent: X" / "hero: X" / "character: X"
+// for any single-word pick in other games.
+export const AGENTS = ['Jett', 'Reyna', 'Raze', 'Yoru', 'Neon', 'Iso', 'Waylay',
+  'Phoenix', 'Sova', 'Breach', 'Skye', 'Fade', 'Gekko', 'Sage', 'Cypher',
+  'Killjoy', 'Chamber', 'Deadlock', 'Vyse', 'Brimstone', 'Viper', 'Omen',
+  'Astra', 'Harbor', 'Clove'];
+
+function parseAgent(raw) {
+  const explicit = raw.match(/\b(?:agent|hero|character)\s*[:=]\s*([A-Za-z][\w-]*)/i);
+  if (explicit) {
+    const name = explicit[1];
+    return name[0].toUpperCase() + name.slice(1);
+  }
+  const m = raw.match(/\bas\s+([A-Za-z][\w-]*)/i);
+  if (!m) return null;
+  return AGENTS.find((a) => a.toLowerCase() === m[1].toLowerCase()) ?? null;
+}
+
 function parseDate(text) {
   let m = text.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (m) return makeDate(+m[1], +m[2], +m[3]);
@@ -93,7 +112,7 @@ export function parseLine(line) {
   const mm = raw.match(/(?:mistakes?|errors?|失误|错误)\s*[:：]?\s*(\d+)/i) || raw.match(/[x×]\s*(\d+)\s*$/i);
   if (mm) mistakes = Math.max(0, parseInt(mm[1], 10));
 
-  return { raw, date, tag, tags, result, score, mistakes, map: parseMap(raw), side: parseSide(raw, lower), opponent: parseOpponent(raw), usable: Boolean(date && tag) };
+  return { raw, date, tag, tags, result, score, mistakes, map: parseMap(raw), side: parseSide(raw, lower), opponent: parseOpponent(raw), agent: parseAgent(raw), usable: Boolean(date && tag) };
 }
 
 export function parseLog(text) {
@@ -240,6 +259,35 @@ export function opponentBreakdown(entries) {
     (a.winRate ?? 101) - (b.winRate ?? 101) || a.opponent.localeCompare(b.opponent));
 }
 
+// Per-agent record: which pick keeps losing, and which weakness it
+// exposes. topTag uses the same mistake-weighted convention as maps.
+export function agentBreakdown(entries) {
+  const byAgent = new Map();
+  for (const e of entries) {
+    if (!e.agent) continue;
+    const cur = byAgent.get(e.agent) || {
+      agent: e.agent, sessions: 0, wins: 0, losses: 0, draws: 0, mistakes: 0, tagWeight: {},
+    };
+    cur.sessions += 1; cur.mistakes += e.mistakes;
+    if (e.result === 'W') cur.wins += 1;
+    if (e.result === 'L') cur.losses += 1;
+    if (e.result === 'D') cur.draws += 1;
+    const tags = e.tags?.length ? e.tags : [e.tag];
+    for (const tag of tags) cur.tagWeight[tag] = (cur.tagWeight[tag] || 0) + e.mistakes / tags.length;
+    byAgent.set(e.agent, cur);
+  }
+  return [...byAgent.values()].map(({ tagWeight, mistakes, ...rest }) => {
+    const decided = rest.wins + rest.losses;
+    return {
+      ...rest,
+      winRate: decided ? Math.round(rest.wins / decided * 100) : null,
+      avgMistakes: Math.round(mistakes / rest.sessions * 10) / 10,
+      topTag: Object.entries(tagWeight).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+    };
+  }).sort((a, b) => b.sessions - a.sessions ||
+    (a.winRate ?? 101) - (b.winRate ?? 101) || a.agent.localeCompare(b.agent));
+}
+
 // Close-game split: scored games decided by two rounds or fewer vs the
 // rest. A team that only loses the nail-biters has a closing problem,
 // not a general one — avg mistakes shows whether errors spike late.
@@ -309,6 +357,10 @@ export function coachSummary(entries, scores) {
   const nemesis = opponentBreakdown(entries)
     .filter((o) => o.wins + o.losses >= 2 && o.winRate < 50)
     .sort((a, b) => a.winRate - b.winRate || b.losses - a.losses)[0] ?? null;
+  // Weakest agent: same floor as nemesis — two decided games, losing record.
+  const weakestAgent = agentBreakdown(entries)
+    .filter((a) => a.wins + a.losses >= 2 && a.winRate < 50)
+    .sort((a, b) => a.winRate - b.winRate || b.losses - a.losses)[0] ?? null;
   return {
     sessions: entries.length, wins, losses, draws,
     winRate: decided ? Math.round(wins / decided * 100) : null,
@@ -317,6 +369,7 @@ export function coachSummary(entries, scores) {
     improving,
     weakestMap: weakest ? { map: weakest.map, winRate: weakest.winRate, topTag: weakest.topTag } : null,
     nemesis: nemesis ? { opponent: nemesis.opponent, wins: nemesis.wins, losses: nemesis.losses, winRate: nemesis.winRate, topTag: nemesis.topTag } : null,
+    weakestAgent: weakestAgent ? { agent: weakestAgent.agent, wins: weakestAgent.wins, losses: weakestAgent.losses, winRate: weakestAgent.winRate, topTag: weakestAgent.topTag } : null,
     form: formSummary(entries),
     closeGames: closeGameSplit(entries),
   };

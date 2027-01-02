@@ -5,7 +5,7 @@ Turn messy scrim / match notes into a day-by-day esports drill plan.
 Paste one session per line — date, focus tag, result, mistake count:
 
 ```
-2027-01-03 vs Falcons on Ascent | comms | attack | 9-13 | mistakes 6 | late callouts
+2027-01-03 vs Falcons on Ascent | comms | attack | as Sova | 9-13 | mistakes 6 | late callouts
 2027-01-05 AimLab ranked | aim | W | mistakes 2
 2027-01-06 scrim vs Nova | comms | L | mistakes 3
 ```
@@ -22,7 +22,11 @@ and it adds a per-side breakdown in the same shape, so a team that only
 bleeds on attack can see it at a glance. Name the opponent (`vs Falcons`)
 and it adds a per-opponent breakdown too, calling out your nemesis — the
 team that leads the head-to-head over at least two decided games — and
-the weakness they keep punishing. The coach summary also shows recent
+the weakness they keep punishing. Name your agent (`as Sova`, or
+`agent: X` / `hero: X` for any pick in other games) and it adds a
+per-agent breakdown, calling out your weakest agent — a losing record
+over at least two decided games — and the weakness that pick exposes.
+The coach summary also shows recent
 form — your last five results and the current win/loss streak (a draw
 breaks a streak) — so momentum is visible next to the overall record. Scored games also get
 a close-game split — decided by two rounds or fewer vs the rest, with
