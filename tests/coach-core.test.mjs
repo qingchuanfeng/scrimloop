@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, formSummary, closeGameSplit } from '../coach-core.js';
+import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, agentBreakdown, formSummary, closeGameSplit } from '../coach-core.js';
 
 const LOG = `
 2026-12-28 vs Falcons | comms | L | mistakes 6 | late callouts
@@ -282,4 +282,33 @@ test('close-game split separates nail-biters from comfortable games', () => {
   assert.equal(empty.close.games, 0);
   assert.equal(empty.close.winRate, null);
   assert.equal(empty.close.avgMistakes, null);
+});
+
+test('agent breakdown tracks the pick and calls out the weakest agent', () => {
+  const { entries } = parseLog([
+    '2026-12-28 vs Falcons on Ascent | comms | attack | as Sova | 9-13 | mistakes 6',
+    '2027-01-02 vs Nova on Lotus | rotation | defense | as Killjoy | 11-13 | mistakes 4',
+    '2027-01-03 vs Nova on Ascent | comms + rotation | attack | as sova | 5-13 | mistakes 8',
+    '2027-01-04 vs Falcons | aim | agent: Wraith | 13-9 | mistakes 2',
+    '2027-01-05 vs Falcons | aim | W | mistakes 1 | played as usual',
+  ].join('\n'));
+  // Known names match case-insensitively, agent: X accepts any pick, and
+  // "as usual" is not an agent.
+  assert.deepEqual(entries.map((e) => e.agent),
+    ['Sova', 'Killjoy', 'Sova', 'Wraith', null]);
+  const agents = agentBreakdown(entries);
+  const sova = agents.find((a) => a.agent === 'Sova');
+  assert.deepEqual(
+    { s: sova.sessions, w: sova.wins, l: sova.losses, wr: sova.winRate, avg: sova.avgMistakes, top: sova.topTag },
+    { s: 2, w: 0, l: 2, wr: 0, avg: 7, top: 'comms' });
+  assert.deepEqual(coachSummary(entries, weaknessScores(entries)).weakestAgent,
+    { agent: 'Sova', wins: 0, losses: 2, winRate: 0, topTag: 'comms' });
+  // One loss is noise; a winning pick is never the weakest agent.
+  const thin = parseLog('2027-01-03 vs A | aim | as Jett | L | mistakes 5').entries;
+  assert.equal(coachSummary(thin, weaknessScores(thin)).weakestAgent, null);
+  const ahead = parseLog([
+    '2027-01-03 vs A | aim | as Jett | W | mistakes 2',
+    '2027-01-04 vs A | aim | as Jett | L | mistakes 3',
+  ].join('\n')).entries;
+  assert.equal(coachSummary(ahead, weaknessScores(ahead)).weakestAgent, null);
 });
