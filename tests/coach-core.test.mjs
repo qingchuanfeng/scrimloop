@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, agentBreakdown, formSummary, closeGameSplit } from '../coach-core.js';
+import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, agentBreakdown, formSummary, closeGameSplit, sameDaySplit } from '../coach-core.js';
 
 const LOG = `
 2026-12-28 vs Falcons | comms | L | mistakes 6 | late callouts
@@ -311,4 +311,44 @@ test('agent breakdown tracks the pick and calls out the weakest agent', () => {
     '2027-01-04 vs A | aim | as Jett | L | mistakes 3',
   ].join('\n')).entries;
   assert.equal(coachSummary(ahead, weaknessScores(ahead)).weakestAgent, null);
+});
+
+test('same-day split separates openers from later games and flags fatigue', () => {
+  const { entries } = parseLog([
+    '2027-01-01 vs A | aim | W | mistakes 1',
+    '2027-01-01 vs B | comms | L | mistakes 6',
+    '2027-01-02 vs C | aim | W | mistakes 2',
+    '2027-01-02 vs D | comms | L | mistakes 7',
+    '2027-01-03 vs E | aim | W | mistakes 1',
+  ].join('\n'));
+  const split = sameDaySplit(entries);
+  assert.equal(split.multiGameDays, 2);
+  assert.deepEqual(split.opener,
+    { games: 3, wins: 3, losses: 0, draws: 0, winRate: 100, avgMistakes: 1.3 });
+  assert.deepEqual(split.later,
+    { games: 2, wins: 0, losses: 2, draws: 0, winRate: 0, avgMistakes: 6.5 });
+  const summary = coachSummary(entries, weaknessScores(entries));
+  assert.deepEqual(summary.sameDay, split);
+  assert.deepEqual(summary.fatigue, { openerWinRate: 100, laterWinRate: 0 });
+  // One bad second game is noise; single-game days never flag fatigue.
+  const thin = parseLog([
+    '2027-01-01 vs A | aim | W | mistakes 1',
+    '2027-01-01 vs B | comms | L | mistakes 6',
+  ].join('\n')).entries;
+  assert.equal(coachSummary(thin, weaknessScores(thin)).fatigue, null);
+  const singles = parseLog([
+    '2027-01-01 vs A | aim | W | mistakes 1',
+    '2027-01-02 vs B | aim | L | mistakes 6',
+  ].join('\n')).entries;
+  assert.equal(sameDaySplit(singles).later.games, 0);
+  assert.equal(sameDaySplit(singles).later.winRate, null);
+  assert.equal(coachSummary(singles, weaknessScores(singles)).fatigue, null);
+  // Later games holding up is not fatigue either.
+  const fresh = parseLog([
+    '2027-01-01 vs A | aim | W | mistakes 1',
+    '2027-01-01 vs B | aim | W | mistakes 2',
+    '2027-01-02 vs C | aim | L | mistakes 3',
+    '2027-01-02 vs D | aim | W | mistakes 2',
+  ].join('\n')).entries;
+  assert.equal(coachSummary(fresh, weaknessScores(fresh)).fatigue, null);
 });
