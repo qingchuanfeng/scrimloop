@@ -166,7 +166,8 @@
       rest, back to back days against after a break, so rust after time
       away shows up too. Label the stakes, official or tournament, scrim,
       or ranked, to see the pressure drop when a team wins scrims but loses
-      officials.</p>
+      officials. Say who you queued with, solo queue, duo, trio, or
+      5-stack, to see whether you only win grouped or only win alone.</p>
     </details>
     <textarea id="log" aria-label="Scrim log"></textarea>
     <div class="row">
@@ -189,8 +190,8 @@
         Your minutes are split into focused blocks across the days you
         choose, then exported to your calendar in one tap.</li>
       <li><strong>Spot the pattern behind the losses</strong>
-        Breakdowns by map, side, opponent, agent, and format show whether
-        the problem is pressure, fatigue, rust, or one bad matchup.</li>
+        Breakdowns by map, side, opponent, agent, format, and queue show
+        whether the problem is pressure, fatigue, rust, or one bad matchup.</li>
     </ul>
   </section>
 
@@ -210,11 +211,11 @@
   browser.</footer>
 </main>
 <script type="module">
-import { parseLog, weaknessScores, buildPlan, planToICS, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, agentBreakdown, formatBreakdown, closeGameSplit, sameDaySplit, restSplit, TAGS } from './coach-core.js';
+import { parseLog, weaknessScores, buildPlan, planToICS, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, agentBreakdown, formatBreakdown, queueBreakdown, closeGameSplit, sameDaySplit, restSplit, TAGS } from './coach-core.js';
 
 const SAMPLE = [
-  '2026-12-28 scrim vs Falcons on Ascent | comms | attack | as Sova | 9-13 | mistakes 6 | late callouts',
-  '2026-12-30 AimLab ranked | aim | W | mistakes 2',
+  '2026-12-28 5-stack scrim vs Falcons on Ascent | comms | attack | as Sova | 9-13 | mistakes 6 | late callouts',
+  '2026-12-30 AimLab ranked solo queue | aim | W | mistakes 2',
   '2027-01-02 official vs Nova on Lotus | rotation | defense | as Killjoy | 11-13 | mistakes 4',
   '2027-01-02 scrim vs Nova on Ascent | comms | L | mistakes 3 | quiet mid-round',
   '2027-01-03 official vs Nova on Ascent | comms + rotation | attack | as Sova | 5-13 | mistakes 8',
@@ -224,7 +225,7 @@ const $ = (id) => document.getElementById(id);
 // Migrate the pre-English-only sample (it mixed in a Chinese line) out of
 // localStorage; a user's own log is never touched. Legacy samples are
 // matched by hash so no Chinese text ships in the English UI.
-const LEGACY_SAMPLE_HASHES = new Set([3542043126, 3488077728, 422482731, 375249504]);
+const LEGACY_SAMPLE_HASHES = new Set([3542043126, 3488077728, 422482731, 375249504, 3850170928]);
 const sampleHash = (s) => { let x = 5381; for (const c of s.trim()) x = ((x * 33) ^ c.codePointAt(0)) >>> 0; return x; };
 const storedLog = localStorage.getItem('scrimloop-log');
 $('log').value = (!storedLog || LEGACY_SAMPLE_HASHES.has(sampleHash(storedLog))) ? SAMPLE : storedLog;
@@ -261,6 +262,9 @@ function render() {
     (summary.fatigue ? ` · <strong>same-day fatigue</strong>: openers ${summary.fatigue.openerWinRate}% vs later games ${summary.fatigue.laterWinRate}%` : '') +
     (summary.rust ? ` · <strong>rust after breaks</strong>: ${summary.rust.afterBreakWinRate}% after time away vs ${summary.rust.backToBackWinRate}% back-to-back` : '') +
     (summary.pressure ? ` · <strong>pressure drop</strong>: officials ${summary.pressure.officialWinRate}% vs scrims ${summary.pressure.scrimWinRate}% (mostly ${TAGS[summary.pressure.topTag].label.toLowerCase()})` : '') +
+    (summary.party ? (summary.party.kind === 'grouped-better'
+      ? ` · <strong>better grouped</strong>: ${summary.party.groupedWinRate}% with teammates vs ${summary.party.soloWinRate}% solo (solo mostly ${TAGS[summary.party.topTag].label.toLowerCase()})`
+      : ` · <strong>sharper solo</strong>: ${summary.party.soloWinRate}% solo vs ${summary.party.groupedWinRate}% grouped (grouped mostly ${TAGS[summary.party.topTag].label.toLowerCase()})`) : '') +
     '</div></div>' +
     '<h2>Weakness ranking</h2>' +
     allocation.map((a) => `<div class="weak"><span>${TAGS[a.tag].label}</span>
@@ -285,6 +289,10 @@ function render() {
     (() => { const fmts = formatBreakdown(entries); const label = { official: 'Official', scrim: 'Scrim', ranked: 'Ranked' }; return fmts.length ?
       '<h2>Format breakdown</h2>' + fmts.map((m) =>
         `<div class="weak"><span>${label[m.format]}</span><span>${m.sessions} sessions · ${m.wins}W–${m.losses}L${m.draws ? `–${m.draws}D` : ''}${m.winRate === null ? '' : ` (${m.winRate}%)`}</span><span>${m.avgMistakes} mistakes/game · mostly ${TAGS[m.topTag].label.toLowerCase()}</span></div>`).join('')
+      : ''; })() +
+    (() => { const qs = queueBreakdown(entries); const label = { solo: 'Solo queue', duo: 'Duo', trio: 'Trio', stack: 'Stack' }; return qs.length ?
+      '<h2>Queue breakdown</h2>' + qs.map((m) =>
+        `<div class="weak"><span>${label[m.queue]}</span><span>${m.sessions} sessions · ${m.wins}W–${m.losses}L${m.draws ? `–${m.draws}D` : ''}${m.winRate === null ? '' : ` (${m.winRate}%)`}</span><span>${m.avgMistakes} mistakes/game · mostly ${TAGS[m.topTag].label.toLowerCase()}</span></div>`).join('')
       : ''; })() +
     (() => { const cg = closeGameSplit(entries); const row = (label, b) => b.games ?
       `<div class="weak"><span>${label}</span><span>${b.games} games · ${b.wins}W–${b.losses}L${b.draws ? `–${b.draws}D` : ''}${b.winRate === null ? '' : ` (${b.winRate}%)`}</span><span>${b.avgMistakes} mistakes/game</span></div>` : '';

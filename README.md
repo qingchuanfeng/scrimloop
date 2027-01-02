@@ -5,7 +5,7 @@ Find the weakness costing you rounds, then train it day by day.
 Paste your scrim notes and ScrimLoop ranks your recurring weaknesses,
 splits the practice time you actually have into focused drill blocks,
 and shows the pattern behind the losses by map, side, opponent, agent,
-and format. Everything runs locally in your browser: no account, no
+format, and queue. Everything runs locally in your browser: no account, no
 upload, and lines it cannot read are flagged, never silently dropped.
 
 One session per line: date, focus tag, result, mistake count.
@@ -53,7 +53,14 @@ officials run at least 25 win-rate points below scrims (two decided
 games each), the summary flags a pressure drop and names the weakness
 that shows up when it counts: that wants stakes reps and routines,
 not more mechanics drills. Unlabelled sessions stay out of the
-comparison instead of being guessed into a format.
+comparison instead of being guessed into a format. Say who you queued
+with — `solo queue`, `duo`, `trio`, or `5-stack` / `premade` (Chinese
+equivalents accepted) — and it adds a per-queue breakdown; when grouped
+games (duo/trio/stack pooled) run at least 25 win-rate points above
+solo, or the reverse (two decided games each side), the summary flags
+which way you lean and names the weakness on the weaker side: grouped-
+only wins want solo reps that build self-reliant defaults, solo-only
+wins want call discipline that survives teammates.
 
 One line can name several tags (e.g. `comms + rotation`); its mistakes are
 split across them so one bad night cannot inflate every weakness at full

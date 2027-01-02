@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, agentBreakdown, formatBreakdown, formSummary, closeGameSplit, sameDaySplit, restSplit } from '../coach-core.js';
+import { parseLog, weaknessScores, allocateMinutes, buildPlan, planToICS, trendOf, coachSummary, mapBreakdown, sideBreakdown, opponentBreakdown, agentBreakdown, formatBreakdown, queueBreakdown, formSummary, closeGameSplit, sameDaySplit, restSplit } from '../coach-core.js';
 
 const LOG = `
 2026-12-28 vs Falcons | comms | L | mistakes 6 | late callouts
@@ -431,4 +431,52 @@ test('format breakdown separates officials from scrims and flags pressure', () =
     '2027-01-04 official vs D | aim | W | mistakes 1',
   ].join('\n')).entries;
   assert.equal(coachSummary(clutch, weaknessScores(clutch)).pressure, null);
+});
+
+test('queue breakdown separates solo from grouped and flags party lean', () => {
+  const { entries } = parseLog([
+    '2027-01-01 ranked solo queue | comms | L | mistakes 7',
+    '2027-01-02 soloq ranked | comms + rotation | L | mistakes 8',
+    '2027-01-03 duo ranked | aim | W | mistakes 2',
+    '2027-01-04 trio ranked | aim | W | mistakes 1',
+    '2027-01-05 5-stack scrim vs Nova | rotation | W | mistakes 2',
+    '2027-01-06 vs Falcons | aim | L | mistakes 3',
+    '2027-01-07 单排 沟通 | 负 | 失误 6',
+    '2027-01-08 五排 枪法 | 胜 | 失误 1',
+  ].join('\n'));
+  assert.deepEqual(entries.map((e) => e.queue),
+    ['solo', 'solo', 'duo', 'trio', 'stack', null, 'solo', 'stack']);
+  const rows = queueBreakdown(entries);
+  assert.deepEqual(rows.map((r) => r.queue), ['solo', 'duo', 'trio', 'stack']);
+  const solo = rows[0];
+  assert.deepEqual(
+    { s: solo.sessions, w: solo.wins, l: solo.losses, wr: solo.winRate, top: solo.topTag },
+    { s: 3, w: 0, l: 3, wr: 0, top: 'comms' });
+  const summary = coachSummary(entries, weaknessScores(entries));
+  assert.deepEqual(summary.queues, rows);
+  assert.deepEqual(summary.party,
+    { kind: 'grouped-better', soloWinRate: 0, groupedWinRate: 100, topTag: 'comms' });
+  // Reverse lean: sharper alone than grouped.
+  const lone = parseLog([
+    '2027-01-01 solo queue | aim | W | mistakes 1',
+    '2027-01-02 solo queue | aim | W | mistakes 2',
+    '2027-01-03 duo | comms | L | mistakes 6',
+    '2027-01-04 premade | comms | L | mistakes 7',
+  ].join('\n')).entries;
+  assert.deepEqual(coachSummary(lone, weaknessScores(lone)).party,
+    { kind: 'solo-better', soloWinRate: 100, groupedWinRate: 0, topTag: 'comms' });
+  // One solo loss is noise; an even split leans neither way.
+  const thin = parseLog([
+    '2027-01-01 solo queue | aim | L | mistakes 5',
+    '2027-01-02 duo | aim | W | mistakes 1',
+    '2027-01-03 duo | aim | W | mistakes 1',
+  ].join('\n')).entries;
+  assert.equal(coachSummary(thin, weaknessScores(thin)).party, null);
+  const even = parseLog([
+    '2027-01-01 solo queue | aim | W | mistakes 1',
+    '2027-01-02 solo queue | aim | L | mistakes 4',
+    '2027-01-03 duo | aim | W | mistakes 1',
+    '2027-01-04 duo | aim | L | mistakes 4',
+  ].join('\n')).entries;
+  assert.equal(coachSummary(even, weaknessScores(even)).party, null);
 });

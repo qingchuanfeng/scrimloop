@@ -74,6 +74,19 @@ function parseFormat(raw, lower) {
   return null;
 }
 
+// Party size queued with: solo, duo, trio, or a stack (4/5-stack, full
+// stack, premade). Stack wording wins over smaller party words in the
+// same line ("duo into a 5-stack lobby" was still played stacked);
+// absent stays null so unlabelled sessions never enter the comparison.
+function parseQueue(raw, lower) {
+  if (/\b(?:[45]|four|five|full)[-\s]?stack\b/.test(lower) ||
+      /\b(?:stack|premade)\b/.test(lower) || /四排|五排|车队/.test(raw)) return 'stack';
+  if (/\btrio\b/.test(lower) || raw.includes('三排')) return 'trio';
+  if (/\bduo\b/.test(lower) || raw.includes('双排')) return 'duo';
+  if (/\bsolo(?:q| queue)?\b/.test(lower) || raw.includes('单排')) return 'solo';
+  return null;
+}
+
 function parseDate(text) {
   let m = text.match(/(\d{4})-(\d{1,2})-(\d{1,2})/);
   if (m) return makeDate(+m[1], +m[2], +m[3]);
@@ -124,7 +137,7 @@ export function parseLine(line) {
   const mm = raw.match(/(?:mistakes?|errors?|失误|错误)\s*[:：]?\s*(\d+)/i) || raw.match(/[x×]\s*(\d+)\s*$/i);
   if (mm) mistakes = Math.max(0, parseInt(mm[1], 10));
 
-  return { raw, date, tag, tags, result, score, mistakes, map: parseMap(raw), side: parseSide(raw, lower), opponent: parseOpponent(raw), agent: parseAgent(raw), format: parseFormat(raw, lower), usable: Boolean(date && tag) };
+  return { raw, date, tag, tags, result, score, mistakes, map: parseMap(raw), side: parseSide(raw, lower), opponent: parseOpponent(raw), agent: parseAgent(raw), format: parseFormat(raw, lower), queue: parseQueue(raw, lower), usable: Boolean(date && tag) };
 }
 
 export function parseLog(text) {
@@ -330,6 +343,37 @@ export function formatBreakdown(entries) {
   }).sort((a, b) => order[a.format] - order[b.format]);
 }
 
+// Per-queue record: solo vs duo vs trio vs stack. A player who only
+// wins grouped is leaning on teammates' structure; one who only wins
+// solo may be forcing calls that strangers will not follow — topTag
+// names the weakness each party size exposes.
+export function queueBreakdown(entries) {
+  const byQueue = new Map();
+  for (const e of entries) {
+    if (!e.queue) continue;
+    const cur = byQueue.get(e.queue) || {
+      queue: e.queue, sessions: 0, wins: 0, losses: 0, draws: 0, mistakes: 0, tagWeight: {},
+    };
+    cur.sessions += 1; cur.mistakes += e.mistakes;
+    if (e.result === 'W') cur.wins += 1;
+    if (e.result === 'L') cur.losses += 1;
+    if (e.result === 'D') cur.draws += 1;
+    const tags = e.tags?.length ? e.tags : [e.tag];
+    for (const tag of tags) cur.tagWeight[tag] = (cur.tagWeight[tag] || 0) + e.mistakes / tags.length;
+    byQueue.set(e.queue, cur);
+  }
+  const order = { solo: 0, duo: 1, trio: 2, stack: 3 };
+  return [...byQueue.values()].map(({ tagWeight, mistakes, ...rest }) => {
+    const decided = rest.wins + rest.losses;
+    return {
+      ...rest,
+      winRate: decided ? Math.round(rest.wins / decided * 100) : null,
+      avgMistakes: Math.round(mistakes / rest.sessions * 10) / 10,
+      topTag: Object.entries(tagWeight).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
+    };
+  }).sort((a, b) => order[a.queue] - order[b.queue]);
+}
+
 // Close-game split: scored games decided by two rounds or fewer vs the
 // rest. A team that only loses the nail-biters has a closing problem,
 // not a general one — avg mistakes shows whether errors spike late.
@@ -499,6 +543,29 @@ export function coachSummary(entries, scores) {
       return ok && official.winRate <= scrim.winRate - 25
         ? { officialWinRate: official.winRate, scrimWinRate: scrim.winRate, topTag: official.topTag }
         : null;
+    })(),
+    queues: queueBreakdown(entries),
+    // Party callout mirrors pressure: solo against everything grouped
+    // (duo/trio/stack pooled), two decided games each side and a real
+    // 25-point gap either way. Grouped-only wins want solo reps that
+    // build self-reliant defaults; solo-only wins want call discipline
+    // that survives teammates — different fixes, so name the direction.
+    party: (() => {
+      const rows = queueBreakdown(entries);
+      const solo = rows.find((r) => r.queue === 'solo');
+      const groupedRows = rows.filter((r) => r.queue !== 'solo');
+      const gw = groupedRows.reduce((s, r) => s + r.wins, 0);
+      const gl = groupedRows.reduce((s, r) => s + r.losses, 0);
+      if (!solo || solo.wins + solo.losses < 2 || gw + gl < 2) return null;
+      const groupedWinRate = Math.round(gw / (gw + gl) * 100);
+      if (groupedWinRate >= solo.winRate + 25) {
+        return { kind: 'grouped-better', soloWinRate: solo.winRate, groupedWinRate, topTag: solo.topTag };
+      }
+      if (solo.winRate >= groupedWinRate + 25) {
+        const topGrouped = [...groupedRows].sort((a, b) => b.sessions - a.sessions)[0];
+        return { kind: 'solo-better', soloWinRate: solo.winRate, groupedWinRate, topTag: topGrouped.topTag };
+      }
+      return null;
     })(),
     form: formSummary(entries),
     closeGames: closeGameSplit(entries),
