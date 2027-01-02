@@ -32,6 +32,12 @@ breaks a streak) — so momentum is visible next to the overall record. Scored g
 a close-game split — decided by two rounds or fewer vs the rest, with
 mistakes per game in each bucket — so a team that only loses the
 nail-biters can see its closing problem instead of a general one.
+Playing several sessions in one day also gets a same-day split — first
+session of the day vs every later one — and the coach summary flags
+same-day fatigue when later games drop at least 25 win-rate points
+below openers (two decided games in each bucket, so one bad second
+game never triggers it): a fatigue problem wants shorter blocks and
+breaks, not more drills.
 
 One line can name several tags (e.g. `comms + rotation`); its mistakes are
 split across them so one bad night cannot inflate every weakness at full

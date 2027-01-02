@@ -311,6 +311,39 @@ export function closeGameSplit(entries) {
   return { close: finish(close), comfortable: finish(comfortable) };
 }
 
+// Same-day split: the first session of each day vs every later session
+// that day (input order within a day). A team whose later games crater
+// has a fatigue/tilt problem, not a skill one — the fix is shorter
+// blocks and breaks, not more drills. Days with one session only feed
+// the opener bucket, so single-game days never fake a fatigue signal.
+export function sameDaySplit(entries) {
+  const bucket = () => ({ games: 0, wins: 0, losses: 0, draws: 0, mistakes: 0 });
+  const opener = bucket(), later = bucket();
+  const seenDays = new Set();
+  let multiGameDays = 0;
+  const countedLaterDays = new Set();
+  for (const e of entries) {
+    const key = `${e.date.getFullYear()}-${e.date.getMonth()}-${e.date.getDate()}`;
+    const isLater = seenDays.has(key);
+    if (isLater && !countedLaterDays.has(key)) {
+      countedLaterDays.add(key); multiGameDays += 1;
+    }
+    seenDays.add(key);
+    const b = isLater ? later : opener;
+    b.games += 1; b.mistakes += e.mistakes;
+    if (e.result === 'W') b.wins += 1;
+    if (e.result === 'L') b.losses += 1;
+    if (e.result === 'D') b.draws += 1;
+  }
+  const finish = ({ mistakes, ...rest }) => {
+    const decided = rest.wins + rest.losses;
+    return { ...rest,
+      winRate: decided ? Math.round(rest.wins / decided * 100) : null,
+      avgMistakes: rest.games ? Math.round(mistakes / rest.games * 10) / 10 : null };
+  };
+  return { opener: finish(opener), later: finish(later), multiGameDays };
+}
+
 // Recent form: last five decided-or-drawn sessions in date order (input
 // order breaks same-day ties) plus the current win/loss streak. A draw
 // breaks a streak; sessions with no result are simply not counted.
@@ -372,6 +405,16 @@ export function coachSummary(entries, scores) {
     weakestAgent: weakestAgent ? { agent: weakestAgent.agent, wins: weakestAgent.wins, losses: weakestAgent.losses, winRate: weakestAgent.winRate, topTag: weakestAgent.topTag } : null,
     form: formSummary(entries),
     closeGames: closeGameSplit(entries),
+    sameDay: sameDaySplit(entries),
+    // Fatigue callout needs two decided games in each bucket and a real
+    // drop (25+ points), so one bad second game never triggers it.
+    fatigue: (() => {
+      const { opener, later } = sameDaySplit(entries);
+      const ok = opener.wins + opener.losses >= 2 && later.wins + later.losses >= 2;
+      return ok && later.winRate <= opener.winRate - 25
+        ? { openerWinRate: opener.winRate, laterWinRate: later.winRate }
+        : null;
+    })(),
   };
 }
 
